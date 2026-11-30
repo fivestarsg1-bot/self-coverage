@@ -5,14 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>내 보장 확인하기</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE work, 고객이 혼자 보는 차분한 점검표
    IDEA 설계사가 형광펜으로 칸마다 표시해 주는 보장 점검표
    PICTURE 판정 집계 막대 + 담보별로 괘선 친 점검표
    COLOUR 스톤 바탕, 검정 글자, 흰 패널, 판정 4색(초록·호박·벽돌·회색)
-   TYPE IBM Plex Sans KR 700 + 400
+   TYPE 기기 기본 한글 글꼴(빠른 로딩) 700 + 400
    LAYOUT 한 열, 최대 760px. 휴대폰에서도 같은 순서: 제목, 단계, 작업 패널 */
 :root{color-scheme:light dark;
 --bg:light-dark(#e7e4df,#171513);--panel:light-dark(#ffffff,#211f1c);--ink:light-dark(#141210,#f1eee9);--sub:light-dark(#5f5a53,#aaa39a);
@@ -23,7 +21,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 [hidden]{display:none!important}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
 .wrap{max-width:760px;margin:0 auto;padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 h1{font-size:clamp(30px,6vw,42px);line-height:1.12;letter-spacing:-.02em;margin:0 0 10px}
 h2{font-size:22px;letter-spacing:-.01em;margin:0 0 6px}
@@ -233,7 +231,6 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
   <footer id="foot">보장 점검 도우미</footer>
 </main>
 
-<script src="vendor/tesseract/tesseract.min.js"></script>
 <script type="module">
 /* ============================================================
    설정: 팀 판정 기준은 여기서만 고치면 됩니다. (팀 허브 '필수 보장' 기준, 11/16 2차)
@@ -345,14 +342,17 @@ async function loadPdfjs() {
   pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.js', location.href).href;
   return pdfjs;
 }
-let ocr = null;
-async function getOcr() {
-  if (ocr) return ocr;
+// 글자 인식 도구는 PDF·이미지를 올릴 때만 불러옵니다(링크로 결과만 볼 때는 안 받음).
+const loadScript = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => no(new Error('script')); document.head.appendChild(sc); });
+let ocr = null, ocrP = null;
+function getOcr() { if (!ocrP) ocrP = makeOcr().catch((e) => { ocrP = null; throw e; }); return ocrP; }
+async function makeOcr() {
   const base = new URL('vendor/tesseract/', location.href).href;
   // 한국어 글자 데이터(gzip). 정적 호스팅에서 바이너리로 받도록 .wasm 확장자를 붙여 둡니다.
   const resp = await fetch(base + 'lang/kor.traineddata.gz.wasm');
   if (!resp.ok) throw new Error('lang');
   const data = new Uint8Array(await resp.arrayBuffer());
+  if (!window.Tesseract) await loadScript(base + 'tesseract.min.js');
   ocr = await Tesseract.createWorker([{ code: 'kor', data }], 1, { workerPath: base + 'worker.min.js', corePath: base, workerBlobURL: false, cacheMethod: 'none' });
   return ocr;
 }
@@ -886,6 +886,9 @@ const drop = $('drop');
 ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', (e) => handleFile(e.dataTransfer.files[0]));
+// 파일을 고르려고 누르는 순간부터 글자 인식 도구를 미리 받아 둡니다(파일 고르는 동안 다운로드).
+const warm = () => { if (curView === 'upload') { loadPdfjs().catch(() => {}); getOcr().catch(() => {}); } };
+['pointerdown', 'focusin'].forEach((t) => [drop, $('pasteBox'), $('pasteBtn')].forEach((el) => el.addEventListener(t, warm, { once: true })));
 // 이미지 붙여넣기: 화면 어디서든 Ctrl+V, 휴대폰은 칸을 길게 눌러 붙여넣기 또는 '붙여넣기' 버튼
 const pasteImg = (dt) => { const f = [...(dt?.files || [])].find(isImg) || [...(dt?.items || [])].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).find((x) => x && isImg(x)); return f || null; };
 document.addEventListener('paste', (e) => {
