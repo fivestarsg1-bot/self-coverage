@@ -136,7 +136,7 @@ details.need[open]{background:var(--bg);border-radius:10px;padding:4px 12px 10px
 details.etc{margin-top:18px;border:1px solid var(--rule);border-radius:12px;padding:4px 14px}
 .paste{display:flex;gap:8px;margin-top:12px;align-items:stretch}.paste textarea{flex:1;min-width:0;font:inherit;font-size:15px;border:1px dashed var(--rule);border-radius:12px;padding:10px;resize:none;background:var(--bg);color:var(--ink)}.paste .btn{margin:0;white-space:nowrap}
 .howto p{font-size:14px;margin:6px 0 10px}.share{margin-top:14px;border-top:1px dashed var(--rule);padding-top:12px}.share p{margin:6px 0 0;font-size:13px;word-break:break-all}
-.sec{margin-top:26px;border-top:1px solid var(--rule);padding-top:6px}.who{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.who .yn{min-width:180px}.chk[open]{background:var(--bg)}
+.whyall h3{margin:16px 0 4px}.sec{margin-top:26px;border-top:1px solid var(--rule);padding-top:6px}.who{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.who .yn{min-width:180px}.chk[open]{background:var(--bg)}
 details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 .ec{padding:12px 0;border-bottom:1px solid var(--line)}
 .ec:first-child{border-top:1px solid var(--rule)}
@@ -204,16 +204,15 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
       <div class="who"><span class="yn"><label><input type="radio" name="sex" value="남"><span>남자</span></label><label><input type="radio" name="sex" value="여"><span>여자</span></label></span><span class="amt"><input id="hAge" inputmode="numeric" placeholder="만 나이" maxlength="3" aria-label="만 나이"><small>세</small></span></div>
       <div id="gapPrem"></div>
     </div>
-    <div class="sec">
-      <h2>심사 유형 확인</h2>
-      <p class="std" style="margin:0">예·아니오 5개만 고르면 건강할인으로 가입할 수 있는지 알려 드려요. 병명이나 날짜는 적지 않아도 되고, 답한 내용은 이 화면에만 있어요.</p>
+    <details class="etc" id="hWrap"><summary>심사 유형 확인하고 내 보험료 보기 <span class="std">(눌러서 보기)</span></summary>
+      <p class="std" style="margin:6px 0 0">예·아니오 5개만 고르면 건강할인으로 가입할 수 있는지, 내 유형이면 보험료가 얼마인지 알려 드려요. 답한 내용은 이 화면에만 있어요.</p>
       <div id="hQs"></div>
       <div id="typeOut"></div>
-    </div>
+    </details>
     <details class="etc" id="selfWrap"><summary>더 준비하고 싶은 보장 직접 설계 <span class="std">(눌러서 펼치기)</span></summary><div id="selfBox"></div><div id="selfPrem"></div></details>
     <div class="send"><h2 id="sendH"></h2>
       <p class="std" style="margin:0" id="sendP"></p>
-      <pre id="msg"></pre>
+      <details class="etc"><summary>보낼 내용 보기 <span class="std">(눌러서 보기)</span></summary><pre id="msg"></pre></details>
       <div class="row"><button class="btn" id="copyMsg" type="button">심사 받아보고 싶어요 · 내용 복사</button></div>
       <p class="note" id="copyState" aria-live="polite"></p></div>
     <div class="disc">
@@ -636,8 +635,7 @@ function renderResult() {
   const RN = { 실손: [], 수술비: ['질병1-5종수술','질병수술'], 암: ['일반암진단'], 뇌: ['뇌혈관질환진단','뇌졸중질환진단','뇌출혈질환진단'], 심장: ['허혈성심장질환진단','급성심근경색진단'], 간병인: ['간병인사용일당','간병인지원일당','간병인비용지원','간호간병통합서비스사용일당'] };
   const RA = state.ra || {}, rnAmt = (n) => RA[n] > 0 ? RA[n] : 0;
   ess.forEach((r) => { const ns = RN[r.name].filter((n) => state.rn?.[n] && v(n) > 0); r.rn = ns.length > 0; r.rnA = ns.reduce((a, n) => a + rnAmt(n), 0); });
-  $('essBody').innerHTML = ess.map((r) => `<div class="ec"><div class="eh"><div><b>${r.name}</b>${r.tag ? `<span class="tag">${esc(r.tag)}</span>` : ''}${r.rn ? `<span class="tag rn">갱신형${r.rnA ? ` ${fmt(r.rnA)}원` : ''}</span>` : ''}<span class="why">${esc(r.why)}</span></div><span class="num ea">${r.amt == null ? (r.verdict === '있음' ? '가입' : '-') : r.amt ? fmt(r.amt) + '원' : '-'}</span><span class="v v-${r.verdict}">${r.verdict}</span></div>
-    <details class="need"><summary>근거 보기 · 왜 필요한가요?</summary>${needHtml(r.name)}</details></div>`).join('');
+  $('essBody').innerHTML = ess.map((r) => `<div class="ec"><div class="eh"><div><b>${r.name}</b>${r.tag ? `<span class="tag">${esc(r.tag)}</span>` : ''}${r.rn ? `<span class="tag rn">갱신형${r.rnA ? ` ${fmt(r.rnA)}원` : ''}</span>` : ''}<span class="why">${esc(r.why)}</span></div><span class="num ea">${r.amt == null ? (r.verdict === '있음' ? '가입' : '-') : r.amt ? fmt(r.amt) + '원' : '-'}</span><span class="v v-${r.verdict}">${r.verdict}</span></div></div>`).join('') + `<details class="etc whyall"><summary>보장이 왜 필요한가요? <span class="std">(눌러서 보기)</span></summary>${ess.map((r) => `<h3>${r.name}</h3>${needHtml(r.name)}`).join('')}</details>`;
   const R = state.renew || {}, rnItems = ITEMS.filter((it) => state.rn?.[it.name] && v(it.name) > 0 && !RN_ONLY.has(it.name));
   const rnCard = rnItems.length ? `<div class="ec rncard"><div class="eh"><div><b>갱신형 담보</b><span class="tag rn">갱신형</span><span class="why">${rnItems.map((it) => `${esc(it.name)} ${rnAmt(it.name) ? `${fmt(rnAmt(it.name))}원 (전체 ${fmt(v(it.name))}원 중)` : '(금액 확인 필요)'}`).join('<br>')}</span></div><span></span><span class="v v-보완">확인</span></div>
     <details class="need"><summary>갱신형은 왜 주의해야 하나요?</summary><p>갱신형은 정해진 기간(예: 10년·20년)마다 그때 나이와 보험사 손해율을 반영해 보험료를 다시 계산해요. 그래서 처음에는 싸 보여도 갱신할 때마다 보험료가 오를 수 있어요.</p><p>나이가 들수록 아플 가능성이 커지는 보장일수록 갱신 때 오르는 폭이 커질 수 있고, 소득이 줄어드는 은퇴 후에는 보험료 부담 때문에 유지가 어려워질 수 있어요. 보험료를 못 내 해지하면, 정작 보장이 가장 필요한 나이에 보장이 사라져요.</p><p class="stdl">표준보장: 암·뇌·심장처럼 오래 필요한 보장은 가능하면 비갱신형으로 준비해요. 실손·일상배상책임은 원래 갱신형으로만 나와서 여기서는 따지지 않아요.</p></details></div>` : '';
@@ -804,11 +802,12 @@ function renderPlan() {
   $('gapList').innerHTML = items.length || extra.length ? `<ul class="gl">${items.map((it) => `<li><b>${esc(PCAT[it.k].l)}</b> ${fmt(it.amt)}원 더 <span class="std">${esc(it.why)}</span></li>`).join('')}${extra.map((r) => `<li><b>${r.name}</b> ${r.name === '실손' ? (r.verdict === '보완' ? '빠진 쪽(질병/상해) 실손 준비' : '가입 필요') : '간병인 일당 준비'} <span class="std">보험료는 상담 안내</span></li>`).join('')}</ul>` : '<p class="std">표준보장보다 모자란 보장이 없어요. 더 준비하고 싶은 보장은 아래에서 직접 설계해 볼 수 있어요.</p>';
   let gp = '';
   if (items.length && ready) {
-    const base = gapRange('건강할인', W.sex, W.age, items), mine = W.done && W.type !== '건강할인' ? gapRange(W.type, W.sex, W.age, items) : null;
-    gp = `<div class="rec"><p class="big" style="margin:0">건강할인 기준 ${prLine(base)} 더</p>${mine ? `<p class="big" style="margin:8px 0 0">내 심사 유형(${W.type}) 기준 ${prLine(mine)} 더</p>` : ''}<p class="std" style="margin:8px 0 0">위 부족분만 새로 넣었을 때 보험사별 보험료의 가운데 절반 범위예요. 20년 납입·100세 만기 기준이고, 보험사 이름은 보여 드리지 않아요.${!W.done ? ' 아래에서 심사 유형을 확인하면 내 유형 기준 보험료도 보여 드려요.' : ''}</p></div>`;
+    const base = gapRange('건강할인', W.sex, W.age, items);
+    gp = `<div class="rec"><p class="big" style="margin:0">건강할인 기준 ${prLine(base)} 더</p><p class="std" style="margin:8px 0 0">부족분만 새로 넣었을 때 예상 보험료예요. 건강 상태에 따라 달라지니 아래에서 심사 유형을 확인해 보세요.</p></div>`;
   } else if (items.length) gp = '';
   $('gapPrem').innerHTML = gp;
-  $('typeOut').innerHTML = W.done ? `<div class="rec"><h3 style="margin-top:0">예상 심사 유형: ${W.type}</h3><p style="margin:0">${W.h.hard ? '최근 진료 내용에 따라 심사에서 더 확인할 게 있을 수 있어요. 설계사가 병력을 같이 확인해 드려요.' : TYPE_TXT[W.type]}</p></div>` : '';
+  const tp = items.length && ready ? TYPES.map(([t]) => [t, gapRange(t, W.sex, W.age, items)]) : [];
+  $('typeOut').innerHTML = W.done ? `<div class="rec"><h3 style="margin-top:0">예상 심사 유형: ${W.type}</h3><p style="margin:0">${W.h.hard ? '최근 진료 내용에 따라 심사에서 더 확인할 게 있을 수 있어요. 설계사가 병력을 같이 확인해 드려요.' : TYPE_TXT[W.type]}</p>${tp.length ? `<div class="scroll"><table><tbody>${tp.map(([t, rr]) => `<tr${t === W.type ? ' style="font-weight:700"' : ''}><td>${t}${t === W.type ? ' (내 유형)' : ''}</td><td class="num">${rr ? `월 약 ${fmtMan(rr.lo)}~${fmtMan(rr.hi)}` : '-'}</td></tr>`).join('')}</tbody></table></div><p class="std" style="margin:6px 0 0">표준보장 부족분을 채울 때 유형별 예상 보험료예요. 20년 납입·100세 만기, 보험사별 가운데 절반 범위.</p>` : !ready ? '<p class="std">위에서 성별과 나이를 넣으면 유형별 보험료도 보여 드려요.</p>' : ''}</div>` : '';
   // 직접 설계
   const sel = Object.entries(state.self || {}).filter(([, x]) => x.on && x.amt > 0).map(([k, x]) => ({ k, amt: x.amt })), selP = sel.filter((x) => !PCAT[x.k].noPrem);
   const sr = selP.length && ready ? gapRange(W.type, W.sex, W.age, selP) : null;
