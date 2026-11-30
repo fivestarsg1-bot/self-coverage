@@ -262,6 +262,8 @@ const GROUPS = [
 ];
 // 원래 갱신형으로만 판매되는 담보: 갱신형 표시·주의 안내에서 뺍니다.
 const RN_ONLY = new Set([...GROUPS[0][1], '(가족)일상생활배상책임']);
+// 보장분석표의 '질병수술' 금액이 크면(200만원 이상) 종수술비 5종 기준 금액이 합쳐진 것으로 봅니다.
+const surg5 = (v) => Math.max(v('질병1-5종수술'), v('질병수술') >= 200 ? v('질병수술') : 0);
 // 필수 보장 6가지 판정. v(이름) = 확인 화면에서 확정한 금액(만원)
 function essentials(v) {
   const S = CONFIG.std, gr = (x, min) => x <= 0 ? '없음' : x < min ? '부족' : '있음';
@@ -276,8 +278,8 @@ function essentials(v) {
       : { name: '뇌', verdict: ceN > 0 ? '보완' : '없음', amt: ceN || 0, why: ceN > 0 ? '뇌혈관질환 진단 없이 뇌졸중·뇌출혈만 있어요. 범위를 넓히면 좋아요' : '뇌 진단 보장이 없어요' },
     is > 0 ? { name: '심장', verdict: gr(is, S.heart), amt: is, why: `허혈성심장질환 진단 · ${fmt(S.heart)}원 이상이면 있음` }
       : { name: '심장', verdict: ami > 0 ? '보완' : '없음', amt: ami || 0, why: ami > 0 ? '허혈성심장질환 진단 없이 급성심근경색만 있어요. 범위를 넓히면 좋아요' : '심장 진단 보장이 없어요' },
-    (() => { const s15 = v('질병1-5종수술'), base = Math.max(v('질병수술'), v('상해수술'), v('상해1-5종수술'));
-      return s15 > 0 ? { name: '수술비', verdict: gr(s15, S.surg15), amt: s15, why: `질병 1~5종 수술비(5종 기준) · ${fmt(S.surg15)}원 이상이면 있음` }
+    (() => { const s15 = surg5(v), base = Math.max(v('질병수술'), v('상해수술'), v('상해1-5종수술'));
+      return s15 > 0 ? { name: '수술비', verdict: gr(s15, S.surg15), amt: s15, why: `질병 수술비(종수술비 5종 기준) · ${fmt(S.surg15)}원 이상이면 있음` }
         : { name: '수술비', verdict: base > 0 ? '보완' : '없음', amt: base || 0, why: base > 0 ? '1~5종 수술비 없이 기본 수술비만 있어요. 큰 수술일수록 더 받는 종수술비가 필요해요' : '수술비 보장이 없어요' }; })(),
     v('간병인사용일당') > 0 ? { name: '간병인', verdict: '있음', amt: null, tag: '사용일당', why: '간병인을 쓰면 하루마다 받는 간병인사용일당이 있어요' }
       : care > 0 ? { name: '간병인', verdict: '있음', amt: null, tag: '지원형', why: `간병인사용일당은 없고 ${['간병인지원일당', '간병인비용지원'].filter((n) => v(n) > 0).join('·')}으로 준비돼 있어요` }
@@ -632,7 +634,7 @@ function renderResult() {
   $('resMsg').textContent = need.length ? `필수 보장 ${ess.length}가지 중 ${ok.length}가지가 준비돼 있어요. ${need.join('·')}은(는) 한번 살펴보면 좋아요.` : `필수 보장 ${ess.length}가지가 모두 준비돼 있어요.`;
   $('tally').innerHTML = ess.map((r) => `<div style="flex:1;background:${VCOLOR[r.verdict]}" title="${r.name} ${r.verdict}">${r.name}</div>`).join('');
   $('legend').innerHTML = VERDICTS.map((k) => `<div><b style="color:${VCOLOR[k]}">${count[k]}</b><span>${k}</span></div>`).join('');
-  const RN = { 실손: [], 수술비: ['질병1-5종수술','상해1-5종수술','질병수술','상해수술'], 암: ['일반암진단'], 뇌: ['뇌혈관질환진단','뇌졸중질환진단','뇌출혈질환진단'], 심장: ['허혈성심장질환진단','급성심근경색진단'], 간병인: ['간병인사용일당','간병인지원일당','간병인비용지원','간호간병통합서비스사용일당'] };
+  const RN = { 실손: [], 수술비: ['질병1-5종수술','질병수술'], 암: ['일반암진단'], 뇌: ['뇌혈관질환진단','뇌졸중질환진단','뇌출혈질환진단'], 심장: ['허혈성심장질환진단','급성심근경색진단'], 간병인: ['간병인사용일당','간병인지원일당','간병인비용지원','간호간병통합서비스사용일당'] };
   const RA = state.ra || {}, rnAmt = (n) => RA[n] > 0 ? RA[n] : 0;
   ess.forEach((r) => { const ns = RN[r.name].filter((n) => state.rn?.[n] && v(n) > 0); r.rn = ns.length > 0; r.rnA = ns.reduce((a, n) => a + rnAmt(n), 0); });
   $('essBody').innerHTML = ess.map((r) => `<div class="ec"><div class="eh"><div><b>${r.name}</b>${r.tag ? `<span class="tag">${esc(r.tag)}</span>` : ''}${r.rn ? `<span class="tag rn">갱신형${r.rnA ? ` ${fmt(r.rnA)}원` : ''}</span>` : ''}<span class="why">${esc(r.why)}</span></div><span class="num ea">${r.amt == null ? (r.verdict === '있음' ? '가입' : '-') : r.amt ? fmt(r.amt) + '원' : '-'}</span><span class="v v-${r.verdict}">${r.verdict}</span></div>
@@ -750,7 +752,8 @@ function premCheck(ct) {
   const acc = {};
   for (const [n, amt] of Object.entries(ct.amts || {})) {
     const k = PKEY[n]; if (!k || !(amt > 0)) continue;
-    if ((k === 'dsurg' || k === 'isurg') && amt > 100) { acc[k] = (acc[k] || 0) + 100; acc.s15 = (acc.s15 || 0) + (amt - 100); } else acc[k] = (acc[k] || 0) + amt;
+    if ((k === 'dsurg' || k === 'isurg') && amt >= 200) acc.s15 = (acc.s15 || 0) + amt;  // 큰 금액 = 종수술비 5종 기준
+    else acc[k] = (acc[k] || 0) + amt;
   }
   const items = Object.entries(acc).map(([k, amt]) => ({ k, amt }));
   if (!items.length) return null;
@@ -768,7 +771,7 @@ function basePlan() {
   if (by.암.verdict !== '있음') items.push({ k: 'cancer', amt: Math.max(0, S.cancer - v('일반암진단')), why: `지금 ${v('일반암진단') ? fmt(v('일반암진단')) + '원' : '0원'} → 표준보장 ${fmt(S.cancer)}원` });
   if (by.뇌.verdict !== '있음') items.push({ k: 'cere', amt: Math.max(0, S.cere - v('뇌혈관질환진단')), why: `지금 ${v('뇌혈관질환진단') ? fmt(v('뇌혈관질환진단')) + '원' : '0원'} → 표준보장 ${fmt(S.cere)}원` });
   if (by.심장.verdict !== '있음') items.push({ k: 'isch', amt: Math.max(0, S.heart - v('허혈성심장질환진단')), why: `지금 ${v('허혈성심장질환진단') ? fmt(v('허혈성심장질환진단')) + '원' : '0원'} → 표준보장 ${fmt(S.heart)}원` });
-  const s15 = v('질병1-5종수술');
+  const s15 = surg5(v);
   if (s15 < S.surg15) items.push({ k: 's15', amt: S.surg15 - s15, why: `지금 ${s15 ? fmt(s15) + '원' : '0원'} → 표준보장 5종 기준 ${fmt(S.surg15)}원` });
   if (by.실손.verdict !== '있음') notes.push('실손은 따로 가입하는 상품이라 보험료는 상담으로 안내해 드려요.');
   if (by.간병인.verdict !== '있음') notes.push('간병인 보장이 없으면 "준비하고 싶은 보장 체크"에서 넣어 볼 수 있어요(보험료는 상담 안내).');
