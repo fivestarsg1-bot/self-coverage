@@ -136,6 +136,8 @@ details.need summary:hover{border-color:var(--ink)}
 details.need p{font-size:14px;color:var(--ink);margin:4px 0 0}
 details.need[open]{background:var(--bg);border-radius:10px;padding:4px 12px 10px;margin-top:8px}
 details.etc{margin-top:18px;border:1px solid var(--rule);border-radius:12px;padding:4px 14px}
+.paste{display:flex;gap:8px;margin-top:12px;align-items:stretch}.paste textarea{flex:1;min-width:0;font:inherit;font-size:15px;border:1px dashed var(--rule);border-radius:12px;padding:10px;resize:none;background:var(--bg);color:var(--ink)}.paste .btn{margin:0;white-space:nowrap}
+.howto p{font-size:14px;margin:6px 0 10px}.share{margin-top:14px;border-top:1px dashed var(--rule);padding-top:12px}.share p{margin:6px 0 0;font-size:13px;word-break:break-all}
 details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 .ec{padding:12px 0;border-bottom:1px solid var(--line)}
 .ec:first-child{border-top:1px solid var(--rule)}
@@ -161,10 +163,17 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 
   <section class="panel" id="v-upload">
     <label class="drop" id="drop">
-      <input type="file" id="file" accept="application/pdf,.pdf">
-      <b>보장분석표 PDF 선택</b>
+      <input type="file" id="file" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp">
+      <b>보장분석표 PDF·이미지 선택</b>
       <span>여기를 누르거나 파일을 끌어다 놓으세요</span>
     </label>
+    <div class="paste"><textarea id="pasteBox" rows="2" placeholder="복사한 보장분석표 이미지를 여기에 붙여 넣기 (길게 누르거나 Ctrl+V)" aria-label="이미지 붙여넣기"></textarea><button class="btn ghost" id="pasteBtn" type="button">붙여넣기</button></div>
+    <details class="etc howto"><summary>휴대폰에서 올리는 법 <span class="std">(눌러서 보기)</span></summary>
+      <p><b>아이폰</b> 카카오톡에서 받은 PDF를 열고 오른쪽 아래 공유 버튼 → '파일에 저장'을 눌러요. 그다음 위의 'PDF·이미지 선택'을 누르고 '파일 선택'(찾아보기)에서 저장한 PDF를 골라요.</p>
+      <p><b>안드로이드</b> 카카오톡에서 PDF를 눌러 저장해요(보통 '내 파일 → Download' 또는 'KakaoTalk' 폴더). 그다음 위의 'PDF·이미지 선택'을 누르고 '파일' 또는 '내 파일'에서 골라요.</p>
+      <p><b>이미지로 받았다면</b> 카카오톡에서 사진을 저장한 뒤, 'PDF·이미지 선택'에서 사진 보관함(갤러리)에서 바로 고르면 돼요. 보장분석표 전체가 한 장에 나온 이미지여야 해요.</p>
+      <p class="std">어려우면 담당 설계사에게 "결과 링크로 보내 주세요"라고 하시면, 정리된 결과를 링크로 받아 바로 볼 수 있어요.</p>
+    </details>
     <div id="upErr" class="err" hidden></div>
     <div class="row"><button class="btn ghost" id="demo" type="button">예시 데이터로 먼저 보기</button></div>
     <div class="safe">
@@ -190,6 +199,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 
   <section class="panel" id="v-result" hidden>
     <button type="button" class="back" data-back="check">이전 단계</button>
+    <div class="rnnote" id="sharedNote" style="margin:12px 0" hidden>담당 설계사가 보장분석표로 미리 정리해 보낸 결과예요. 금액이 다르면 '금액 다시 고치기'에서 바꿀 수 있어요.</div>
     <h2>내 보장 진단</h2>
     <p class="lead" id="resMsg"></p>
     <div class="tally" id="tally"></div>
@@ -201,6 +211,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
       <p style="margin:0">이 결과는 올려 주신 보장분석표의 금액만으로 정리한 참고 자료예요. 담보의 세부 조건(감액·면책 기간, 갱신 여부 등)은 반영하지 않았어요.</p>
     </div>
     <div class="row"><button class="btn" id="toHealth" type="button">나이·건강 체크하고 보험료 보기</button><button class="btn ghost" id="backCheck" type="button">금액 다시 고치기</button><button class="btn ghost" id="restart2" type="button">처음부터</button></div>
+    <div class="share"><button class="btn ghost" id="mkLink" type="button">이 결과를 고객용 링크로 복사</button><p class="std" id="mkLinkState">설계사용: 카톡으로 보내면 고객은 PDF 없이 링크만 눌러 이 화면부터 봐요. 이름·보험사·증권번호는 링크에 들어가지 않아요.</p></div>
   </section>
   <section class="panel" id="v-health" hidden>
     <button type="button" class="back" data-back="result">이전 단계</button>
@@ -316,7 +327,8 @@ let state = { values: {}, flags: {}, crops: {} };
 let curView = 'upload', maxStep = 1;
 const STEP = { upload: 1, work: 1, check: 2, result: 3, health: 4, plan: 5 }, VIEW = { 1: 'upload', 2: 'check', 3: 'result', 4: 'health', 5: 'plan' };
 function show(view, push = true) {
-  if (view === 'result') renderResult();
+  if (view === 'result') { renderResult(); $('sharedNote').hidden = !state.shared; }
+  if (view === 'health' && !$('hPrem').value) { const t = (state.contracts || []).filter((o) => o.paying !== false).reduce((a, o) => a + (o.prem || 0), 0); if (t) $('hPrem').value = t.toLocaleString(); }
   if (push && view !== curView && view !== 'work') { try { history.pushState({ view }, ''); } catch (_) {} }
   curView = view;
   for (const v of ['upload', 'work', 'check', 'result', 'health', 'plan']) $('v-' + v).hidden = v !== view;
@@ -347,7 +359,21 @@ async function getOcr() {
 
 function progress(msg, frac) { $('workMsg').textContent = msg; $('workBar').style.width = Math.round(frac * 100) + '%'; }
 
+const isImg = (f) => /^image\/(png|jpe?g|webp)$/i.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name);
 async function renderPages(file) {
+  if (isImg(file)) {
+    // 이미지로 받은 보장분석표: PDF와 같은 폭(1600px)으로 맞춰 그립니다.
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('이미지를 열지 못했어요.')); i.src = url; });
+      // 계약이 많아 넓은 이미지는 글자가 작아서 원래 크기(최대 2800px)를 유지합니다.
+      let scale = Math.min(2800, Math.max(1600, img.naturalWidth)) / img.naturalWidth;
+      if (img.naturalWidth * scale * img.naturalHeight * scale > 15e6) scale = Math.sqrt(15e6 / (img.naturalWidth * img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+      const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, 0, 0, c.width, c.height);
+      return [c];
+    } finally { URL.revokeObjectURL(url); }
+  }
   const lib = await loadPdfjs();
   const pdf = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
   const pages = [];
@@ -372,14 +398,15 @@ function findRows(canvas) {
   const W = canvas.width, H = canvas.height, k = W / 941;
   const d = canvas.getContext('2d').getImageData(0, 0, W, H).data;
   const L = new Uint8Array(W * H);
-  for (let i = 0, j = 0; j < L.length; i += 4, j++) L[j] = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+  // 연한 분홍 배경(빠진 담보 강조 칸)은 흰색으로 봅니다.
+  for (let i = 0, j = 0; j < L.length; i += 4, j++) L[j] = d[i] >= 245 && d[i + 1] >= 225 && d[i + 2] >= 225 && d[i] - d[i + 1] > 6 ? 255 : (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
   const isLine = (v) => v >= 185 && v <= 241;
   // 세로선
   const score = new Uint32Array(W);
   for (let y = 0; y < H; y++) { const o = y * W; for (let x = 0; x < W; x++) if (isLine(L[o + x])) score[x]++; }
   const max = Math.max(...score);
   const xs = [];
-  for (let x = 0; x < W; x++) if (score[x] >= max * 0.5) {
+  for (let x = 0; x < W; x++) if (score[x] >= max * 0.4) {
     const last = xs[xs.length - 1];
     if (last && x - last.end <= 3 * k) { last.end = x; if (score[x] > score[last.x]) last.x = x; } else xs.push({ x, end: x });
   }
@@ -397,7 +424,7 @@ function findRows(canvas) {
   const rows = [];
   for (let i = 0; i + 1 < sep.length; i++) {
     const top = sep[i].end + 1, bot = sep[i + 1].start - 1;
-    if (bot - top < 25 * k) continue;
+    if (bot - top < 15 * k) continue;
     let white = 0, tot = 0;
     for (let y = top; y <= bot; y += 2) { const o = y * W; for (let x = a; x < b; x += 2) { tot++; if (L[o + x] >= 250) white++; } }
     if (white / tot < 0.6) continue;
@@ -537,7 +564,7 @@ async function extract(file) {
       const { L, W, k, c3, c4, isLine } = r, a0 = Math.round(c3 + 4 * k), b0 = Math.round(c4 - 4 * k), n0 = b0 - a0, seps = [];
       for (let y = 0; y < firstTop; y++) { const o = y * W; let cnt = 0; for (let x = a0; x < b0; x++) if (isLine(L[o + x])) cnt++; if (cnt / n0 >= 0.85) { const last = seps[seps.length - 1]; if (last && y - last.end <= 2) last.end = y; else seps.push({ start: y, end: y }); } }
       for (let i = 0; i + 1 < seps.length; i++) {
-        const top = seps[i].end + 2, bot = seps[i + 1].start - 2; if (bot - top < 25 * k) continue;
+        const top = seps[i].end + 2, bot = seps[i + 1].start - 2; if (bot - top < 15 * k) continue;
         const lab = (await w.recognize(cellCanvas(page, L, W, Math.round(c3 + 3 * k), Math.round(c4 - 3 * k), top, bot, false, 2).canvas)).data.text.replace(/\s/g, '');
         // 계약별 보험료 정보(보험사·상품 이름은 저장하지 않고 실손 여부만 봅니다)
         const fld = (/^월.{0,2}보험[료류]/.test(lab) || (lab.length <= 6 && /보험[료류]$/.test(lab) && !/^(기|잔|찬|총|종)/.test(lab))) ? 'prem' : /입주기|입기간/.test(lab) ? 'term' : /종료/.test(lab) ? 'end' : /^보험명/.test(lab) ? 'name' : /입여부/.test(lab) ? 'pay' : null;
@@ -838,7 +865,7 @@ function onHealth(e) {
 async function handleFile(file) {
   $('upErr').hidden = true;
   if (!file) return;
-  if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) { $('upErr').textContent = 'PDF 파일만 올릴 수 있어요.'; $('upErr').hidden = false; return; }
+  if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name) && !isImg(file)) { $('upErr').textContent = 'PDF나 이미지(PNG·JPG) 파일만 올릴 수 있어요.'; $('upErr').hidden = false; return; }
   show('work');
   try {
     const r = await extract(file);
@@ -859,6 +886,20 @@ const drop = $('drop');
 ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', (e) => handleFile(e.dataTransfer.files[0]));
+// 이미지 붙여넣기: 화면 어디서든 Ctrl+V, 휴대폰은 칸을 길게 눌러 붙여넣기 또는 '붙여넣기' 버튼
+const pasteImg = (dt) => { const f = [...(dt?.files || [])].find(isImg) || [...(dt?.items || [])].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).find((x) => x && isImg(x)); return f || null; };
+document.addEventListener('paste', (e) => {
+  if (curView !== 'upload') return;
+  const f = pasteImg(e.clipboardData);
+  if (f) { e.preventDefault(); $('pasteBox').value = ''; handleFile(f); }
+  else if (e.target === $('pasteBox')) { setTimeout(() => { $('pasteBox').value = ''; }, 0); $('upErr').textContent = '붙여 넣은 내용에 이미지가 없어요. 보장분석표 이미지를 복사한 뒤 다시 붙여 넣어 주세요.'; $('upErr').hidden = false; }
+});
+$('pasteBtn').addEventListener('click', async () => {
+  try {
+    for (const it of await navigator.clipboard.read()) { const t = it.types.find((x) => /^image\//.test(x)); if (t) { const b = await it.getType(t); handleFile(new File([b], 'paste.' + (t.split('/')[1] || 'png'), { type: t })); return; } }
+    $('upErr').textContent = '복사된 이미지가 없어요. 보장분석표 이미지를 먼저 복사해 주세요.'; $('upErr').hidden = false;
+  } catch (_) { $('pasteBox').focus(); $('upErr').textContent = '이 브라우저에서는 버튼으로 붙여넣기가 안 돼요. 위 칸을 길게 눌러 \'붙여넣기\'를 골라 주세요.'; $('upErr').hidden = false; }
+});
 $('demo').addEventListener('click', () => {
   state = { values: { ...DEMO }, flags: {}, crops: {}, renew: { found: true, rider: true }, contracts: [{ prem: 98000, term: 20, endAge: 55, amts: { '일반암진단': 2000, '소액암(유사암)진단': 400, '뇌출혈질환진단': 1000, '급성심근경색진단': 1000, '질병수술': 30, '상해수술': 30, '암수술': 300 } }], ra: { '급성심근경색진단': 1000 }, rn: { '급성심근경색진단': true } };
   renderCheck('예시로 만든 가상의 고객 금액이에요. 숫자를 바꿔 보면서 결과가 어떻게 달라지는지 볼 수 있어요.');
@@ -869,8 +910,29 @@ $('backCheck').addEventListener('click', () => show('check'));
 $('toHealth').addEventListener('click', () => show('health'));
 $('hForm').addEventListener('submit', onHealth);
 renderHealthQs();
-const restart = () => { state = { values: {}, flags: {}, crops: {}, rn: {}, ra: {}, contracts: [] }; $('hForm').reset(); maxStep = 1; show('upload'); };
+const restart = () => { try { history.replaceState({ view: 'upload' }, '', location.pathname + location.search); } catch (_) {} state = { values: {}, flags: {}, crops: {}, rn: {}, ra: {}, contracts: [] }; $('hForm').reset(); maxStep = 1; show('upload'); };
 $('restart1').addEventListener('click', restart);
+// 결과를 링크 주소(# 뒤)에 담아 공유. # 뒷부분은 서버로 전달되지 않아 어디에도 저장되지 않아요.
+const IDX = Object.fromEntries(ITEMS.map((it, i) => [it.name, i]));
+function packState() {
+  const v = Object.entries(state.values).filter(([n, x]) => x > 0 && n in IDX).map(([n, x]) => [IDX[n], x]);
+  const rn = Object.keys(state.rn || {}).filter((n) => state.rn[n] && n in IDX).map((n) => IDX[n]);
+  const ra = Object.entries(state.ra || {}).filter(([n, x]) => x > 0 && n in IDX).map(([n, x]) => [IDX[n], x]);
+  const c = (state.contracts || []).map((o) => [o.prem || 0, o.term || 0, o.endAge || 0, o.sil ? 1 : 0, o.paying === false ? 0 : 1, Object.entries(o.amts || {}).filter(([n, x]) => x > 0 && n in IDX).map(([n, x]) => [IDX[n], x])]);
+  return btoa(JSON.stringify([1, v, rn, ra, c])).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unpackState(t) {
+  const [ver, v, rn, ra, c] = JSON.parse(atob(t.replace(/-/g, '+').replace(/_/g, '/')));
+  if (ver !== 1) throw new Error('ver');
+  const nm = (i) => ITEMS[i]?.name, obj = (arr) => Object.fromEntries(arr.filter(([i]) => nm(i)).map(([i, x]) => [nm(i), +x || 0]));
+  return { values: obj(v), flags: {}, crops: {}, renew: {}, rn: Object.fromEntries(rn.filter(nm).map((i) => [nm(i), true])), ra: obj(ra), shared: true,
+    contracts: c.map(([prem, term, endAge, sil, pay, a]) => ({ prem, term, endAge, sil: !!sil, paying: !!pay, amts: obj(a) })) };
+}
+$('mkLink').addEventListener('click', async () => {
+  const url = `${location.origin}${location.pathname}${location.search}#s=${packState()}`;
+  let ok = false; try { await navigator.clipboard.writeText(url); ok = true; } catch (_) {}
+  $('mkLinkState').textContent = ok ? '링크를 복사했어요. 고객과의 카카오톡 대화방에 붙여 넣어 보내 주세요.' : url;
+});
 $('restart2').addEventListener('click', restart);
 window.__extract = extract; // 테스트용
 try { history.replaceState({ view: 'upload' }, ''); } catch (_) {}
@@ -878,7 +940,10 @@ window.addEventListener('popstate', (e) => { const v = e.state?.view; if (v && (
 document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => { if (!b.disabled) show(VIEW[b.dataset.s]); }));
 document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { if (history.state?.view === curView && history.length > 1) history.back(); else show(b.dataset.back); }));
 if (CONFIG.agent !== '담당 설계사') $('foot').textContent = `${CONFIG.agent} · 보장 점검 도우미`;
-show('upload', false);
+const sharedHash = (location.hash.match(/[#&]s=([A-Za-z0-9_-]+)/) || [])[1];
+let loaded = false;
+if (sharedHash) { try { state = unpackState(sharedHash); renderCheck('설계사가 보장분석표로 미리 정리한 금액이에요. 다르면 바로 고쳐 주세요.'); maxStep = 3; show('result', false); loaded = true; } catch (_) {} }
+if (!loaded) show('upload', false);
 </script>
 </body>
 </html>
