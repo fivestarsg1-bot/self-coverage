@@ -759,7 +759,7 @@ function onHealth(e) {
     <div class="send"><h2>${esc(CONFIG.agent)}님께 보내기</h2>
       <p class="std" style="margin:0">아래 내용을 복사해서 ${esc(CONFIG.agent)}님과의 카카오톡 대화방에 붙여 넣어 주세요. 이름·보험사·증권번호는 들어가지 않아요. 보내기 전에 내용을 고치거나 지워도 돼요.</p>
       <pre id="msg"></pre>
-      <div class="row"><button class="btn" id="copyMsg" type="button">심사 받아보고 싶어요 · 내용 복사</button>${navigator.share ? '<button class="btn ghost" id="shareMsg" type="button">카톡 등으로 공유</button>' : ''}</div>
+      <div class="row"><button class="btn" id="copyMsg" type="button">심사 받아보고 싶어요 · 내용 복사</button></div>
       <p class="note" id="copyState" aria-live="polite"></p></div>`;
   show('plan');
   renderPlan();
@@ -770,7 +770,6 @@ function onHealth(e) {
     }
     $('copyState').textContent = ok ? '복사했어요. 카카오톡 대화방에 붙여 넣어 보내 주세요.' : '자동 복사가 안 돼요. 위 내용을 길게 눌러 복사해 주세요.';
   });
-  $('shareMsg')?.addEventListener('click', async () => { try { await navigator.share({ text: $('msg').dataset.msg }); } catch (_) {} });
 }
 
 async function handleFile(file) {
