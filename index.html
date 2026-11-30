@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>내 보장 확인하기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work, 고객이 혼자 보는 차분한 점검표
+   IDEA 설계사가 형광펜으로 칸마다 표시해 주는 보장 점검표
+   PICTURE 판정 집계 막대 + 담보별로 괘선 친 점검표
+   COLOUR 스톤 바탕, 검정 글자, 흰 패널, 판정 4색(초록·호박·벽돌·회색)
+   TYPE IBM Plex Sans KR 700 + 400
+   LAYOUT 한 열, 최대 760px. 휴대폰에서도 같은 순서: 제목, 단계, 작업 패널 */
+:root{color-scheme:light dark;
+--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#ffffff,#211f1c);--ink:light-dark(#141210,#f1eee9);--sub:light-dark(#5f5a53,#aaa39a);
+--rule:light-dark(#d6d1c9,#3a3631);--line:light-dark(#ece8e2,#2c2925);--accent:light-dark(#c8371e,#ff7a5c);
+--ok:light-dark(#1f7a4d,#5fd39a);--fix:light-dark(#a86a00,#f2b544);--low:light-dark(#c8371e,#ff7a5c);--none:light-dark(#8a857e,#7d776f);
+--okbg:light-dark(#e3f2ea,#17321f);--fixbg:light-dark(#fbefd6,#3a2c10);--lowbg:light-dark(#f9e1db,#3d1c15);--nonebg:light-dark(#efece8,#2a2724)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+.wrap{max-width:760px;margin:0 auto;padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+h1{font-size:clamp(30px,6vw,42px);line-height:1.12;letter-spacing:-.02em;margin:0 0 10px}
+h2{font-size:22px;letter-spacing:-.01em;margin:0 0 6px}
+p{margin:0 0 10px}
+.lead{color:var(--sub);font-size:16px;margin-bottom:20px}
+.steps{display:flex;gap:6px;margin:0 0 18px;padding:0;list-style:none;flex-wrap:wrap}
+.steps button{font:inherit;font-size:14px;min-height:36px;padding:0 12px;border-radius:99px;background:var(--panel);color:var(--sub);border:1px solid var(--rule);cursor:pointer}
+.steps button:disabled{opacity:.45;cursor:default}
+.steps button:not(:disabled):not(.on):hover{border-color:var(--ink);color:var(--ink)}
+.steps button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:clamp(18px,3vw,28px)}
+.drop{display:block;border:2px dashed var(--rule);border-radius:12px;padding:34px 16px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--ink);background:var(--nonebg)}
+.drop b{display:block;font-size:19px;margin-bottom:4px}
+.drop span{color:var(--sub);font-size:15px}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 20px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+.btn:hover{opacity:.88}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--rule)}
+.btn.ghost:hover{border-color:var(--ink)}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.note{font-size:14px;color:var(--sub);margin-top:14px}
+.safe{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--sub);margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.safe svg{flex:none;margin-top:2px}
+.err{background:var(--lowbg);color:var(--low);border-radius:10px;padding:12px 14px;font-size:15px;margin-top:14px}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:18px 0 8px}
+.bar i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
+.grp{margin-top:22px}
+.grp h3{font-size:15px;margin:0 0 6px;color:var(--sub);font-weight:700}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:13px;color:var(--sub);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--rule)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.num,th.num{text-align:right;white-space:nowrap}
+tr.zero td.name{color:var(--sub)}
+tr.check td{background:var(--fixbg)}
+.amt{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.amt input{width:96px;font:inherit;font-size:16px;text-align:right;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);font-variant-numeric:tabular-nums}
+.amt input:focus{outline:2px solid var(--ink);outline-offset:1px}
+.amt small{color:var(--sub);font-size:13px}
+.crop{display:block;height:22px;max-width:120px;margin-top:4px;border-radius:4px;border:1px solid var(--line);background:#fff}
+.flag{font-size:12px;color:var(--fix);font-weight:700;display:block}
+.tally{display:flex;height:44px;border-radius:10px;overflow:hidden;margin:16px 0 10px;border:1px solid var(--rule)}
+.tally div{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;color:#fff;white-space:nowrap;overflow:hidden}
+.legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:6px}
+.legend div{background:var(--bg);border-radius:10px;padding:10px 12px}
+.legend b{display:block;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+.legend span{font-size:14px;color:var(--sub)}
+.v{display:inline-block;min-width:44px;text-align:center;font-size:14px;font-weight:700;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.v-있음{background:var(--okbg);color:var(--ok)}.v-보완{background:var(--fixbg);color:var(--fix)}.v-부족{background:var(--lowbg);color:var(--low)}.v-없음{background:var(--nonebg);color:var(--none)}
+.std{color:var(--sub);font-size:14px}
+.why{display:block;font-size:13px;color:var(--sub);margin-top:2px}
+details summary{cursor:pointer;font-size:15px;font-weight:700;color:var(--sub);min-height:36px;display:flex;align-items:center}
+.draft{display:inline-block;font-size:12px;font-weight:700;color:var(--fix);background:var(--fixbg);border-radius:6px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+.disc{margin-top:22px;padding:14px 16px;border-radius:10px;background:var(--bg);font-size:14px;color:var(--sub)}
+.disc b{color:var(--ink)}
+.filter{display:flex;gap:6px;flex-wrap:wrap;margin-top:18px}
+.filter button{font:inherit;font-size:14px;min-height:36px;padding:0 14px;border-radius:99px;border:1px solid var(--rule);background:transparent;color:var(--ink);cursor:pointer}
+.filter button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+footer{font-size:13px;color:var(--sub);margin-top:20px;text-align:center}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.hrow label{font-weight:700}
+.q{padding:14px 0;border-bottom:1px solid var(--line)}
+.q p{margin:0 0 10px;font-size:16px}
+.q small{display:block;color:var(--sub);font-size:13px;margin-top:2px}
+.yn{display:flex;gap:8px}
+.yn label{flex:1;max-width:140px}
+.yn input{position:absolute;opacity:0}
+.yn span{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--rule);border-radius:10px;font-weight:700;cursor:pointer}
+.yn input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.yn input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
+.qh{font-size:15px;color:var(--sub);font-weight:700;margin:22px 0 0}
+.type{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}
+.type div{border:1px solid var(--rule);border-radius:12px;padding:14px 12px;color:var(--sub)}
+.type div b{display:block;font-size:18px;color:var(--sub)}
+.type div.on{border:2px solid var(--ink);background:var(--bg);color:var(--ink)}
+.type div.on b{color:var(--ink)}
+.type div.on::after{content:"예상";display:inline-block;margin-top:6px;font-size:12px;font-weight:700;background:var(--ink);color:var(--bg);border-radius:6px;padding:1px 8px}
+.avg{margin:18px 0 0}
+.back{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:15px;font-weight:700;color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:99px;padding:0 16px 0 12px;margin:0 0 14px;cursor:pointer;min-height:40px}
+.back:hover{border-color:var(--ink)}
+.back::before{content:'←';font-size:18px;line-height:1}
+.plan{border-top:1px solid var(--rule);margin-top:10px}
+.pi{display:grid;grid-template-columns:minmax(0,1fr) auto 36px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.x{width:36px;height:36px;border-radius:8px;border:1px solid var(--rule);background:transparent;color:var(--sub);font-size:18px;cursor:pointer}
+.add{margin-top:14px}
+.ck{display:flex;gap:10px;align-items:center;cursor:pointer}
+.ck input{width:20px;height:20px;flex:none}
+.add label{font-weight:700;font-size:15px}
+.add select{font:inherit;font-size:16px;min-height:48px;padding:0 10px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);color:var(--ink);flex:1;min-width:0;max-width:100%}
+.big{font-size:18px;margin:8px 0 2px}
+.big b{font-size:24px}
+.pr{display:block;font-weight:700;color:var(--ink);margin:2px 0 4px;white-space:nowrap}
+.avg .ln{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.avg .ln i{display:block;height:14px;border-radius:7px;background:var(--rule)}
+.avg .ln.me i{background:var(--ink)}
+.send{margin-top:22px;padding:18px;border-radius:12px;border:2px solid var(--ink)}
+.send pre{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--bg);border-radius:8px;padding:12px;margin:10px 0 0;max-height:260px;overflow:auto}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--sub);border:1px solid var(--rule);border-radius:6px;padding:0 6px;margin-left:6px}
+details.need{margin-top:6px}
+details.need summary{font-size:13px;font-weight:500;min-height:28px;color:var(--sub)}
+details.need p{font-size:14px;color:var(--ink);margin:4px 0 0}
+details.need[open]{background:var(--bg);border-radius:10px;padding:4px 12px 10px;margin-top:8px}
+details.etc{margin-top:18px;border:1px solid var(--rule);border-radius:12px;padding:4px 14px}
+details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
+.ec{padding:12px 0;border-bottom:1px solid var(--line)}
+.ec:first-child{border-top:1px solid var(--rule)}
+.eh{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center}
+.ea{white-space:nowrap;font-size:15px}
+.rec{margin-top:20px;padding:16px;border-radius:12px;background:var(--fixbg)}
+.rec h3{margin:0 0 6px;font-size:17px}
+.rec ul{margin:0 0 8px;padding-left:18px}
+.rec li{margin:4px 0}
+.st{margin:6px 0 0;padding-left:18px;font-size:14px}
+.src{font-size:12px!important;color:var(--sub)!important}
+.stdl{font-weight:700;font-size:13px!important;margin-top:6px!important}
+.src a{color:var(--sub)}
+@media(max-width:600px){.type{grid-template-columns:1fr}.type div b{display:inline;margin-right:8px}.type div.on::after{margin:0 0 0 8px}table{font-size:14px}th,td{padding:8px 4px}.legend b{font-size:22px}.legend div{padding:8px}.amt input{width:84px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>내 보장, 직접 확인해 보세요</h1>
+  <p class="lead">받으신 보장분석표 PDF를 올리면 담보별로 지금 얼마나 준비돼 있는지 정리해 드려요.</p>
+  <ol class="steps" id="steps"><li><button type="button" data-s="1">1 PDF 올리기</button></li><li><button type="button" data-s="2">2 금액 확인</button></li><li><button type="button" data-s="3">3 보장 진단</button></li><li><button type="button" data-s="4">4 건강 체크</button></li><li><button type="button" data-s="5">5 보험료·보내기</button></li></ol>
+
+  <section class="panel" id="v-upload">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="application/pdf,.pdf">
+      <b>보장분석표 PDF 선택</b>
+      <span>여기를 누르거나 파일을 끌어다 놓으세요</span>
+    </label>
+    <div id="upErr" class="err" hidden></div>
+    <div class="row"><button class="btn ghost" id="demo" type="button">예시 데이터로 먼저 보기</button></div>
+    <div class="safe">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      <span>PDF는 이 휴대폰·컴퓨터의 브라우저 안에서만 읽어요. 어디에도 저장하거나 보내지 않고, 창을 닫으면 사라져요. 이름·보험사·증권번호는 읽지 않아요.</span>
+    </div>
+  </section>
+
+  <section class="panel" id="v-work" hidden>
+    <h2>보장분석표를 읽고 있어요</h2>
+    <p class="lead" id="workMsg">준비 중…</p>
+    <div class="bar"><i id="workBar"></i></div>
+    <p class="note">처음 한 번은 글자 인식 도구를 불러오느라 10~20초쯤 걸릴 수 있어요.</p>
+  </section>
+
+  <section class="panel" id="v-check" hidden>
+    <button type="button" class="back" data-back="upload">이전 단계</button>
+    <h2>읽은 금액이 맞는지 확인해 주세요</h2>
+    <p class="lead" id="checkMsg">PDF 표와 비교해서 다르면 바로 고쳐 주세요. 가입 안 된 담보는 비워 두면 돼요.</p>
+    <div id="checkBody"></div>
+    <div class="row"><button class="btn" id="toResult" type="button">이 금액으로 결과 보기</button><button class="btn ghost" id="restart1" type="button">다른 PDF 올리기</button></div>
+  </section>
+
+  <section class="panel" id="v-result" hidden>
+    <button type="button" class="back" data-back="check">이전 단계</button>
+    <h2>내 보장 진단</h2>
+    <p class="lead" id="resMsg"></p>
+    <div class="tally" id="tally"></div>
+    <div class="legend" id="legend"></div>
+    <div class="grp" id="essBody"></div>
+    <div id="resBody"></div>
+    <div class="disc">
+      <p><b>실제 보험료·가입 여부는 심사 후 확정됩니다.</b></p>
+      <p style="margin:0">이 결과는 올려 주신 보장분석표의 금액만으로 정리한 참고 자료예요. 담보의 세부 조건(감액·면책 기간, 갱신 여부 등)은 반영하지 않았어요.</p>
+    </div>
+    <div class="row"><button class="btn" id="toHealth" type="button">나이·건강 체크하고 보험료 보기</button><button class="btn ghost" id="backCheck" type="button">금액 다시 고치기</button><button class="btn ghost" id="restart2" type="button">처음부터</button></div>
+  </section>
+  <section class="panel" id="v-health" hidden>
+    <button type="button" class="back" data-back="result">이전 단계</button>
+    <h2>나이와 건강 상태를 체크해 주세요</h2>
+    <p class="lead">예·아니오 5개만 고르면 돼요. 병명이나 날짜는 적지 않아도 되고, 답한 내용은 이 화면에만 있어요.</p>
+    <form id="hForm">
+      <div class="hrow"><span style="font-weight:700">성별</span><span class="yn" style="min-width:200px"><label><input type="radio" name="sex" value="남"><span>남자</span></label><label><input type="radio" name="sex" value="여"><span>여자</span></label></span></div>
+      <div class="hrow"><label for="hAge">만 나이</label><span class="amt"><input id="hAge" inputmode="numeric" placeholder="예: 35" maxlength="3"><small>세</small></span></div>
+      <div class="hrow"><label for="hPrem">지금 매달 내는 보험료 <small class="std">(선택)</small></label><span class="amt"><input id="hPrem" inputmode="numeric" placeholder="예: 78,009" style="width:120px"><small>원</small></span></div>
+      <div id="hQs"></div>
+      <div id="hErr" class="err" hidden></div>
+      <div class="row"><button class="btn" type="submit">예상 가입 유형·보험료 보기</button></div>
+    </form>
+  </section>
+  <section class="panel" id="v-plan" hidden>
+    <button type="button" class="back" data-back="health">이전 단계</button>
+    <div id="hOut"></div>
+  </section>
+  <footer id="foot">보장 점검 도우미</footer>
+</main>
+
+<script src="vendor/tesseract/tesseract.min.js"></script>
+<script type="module">
+/* ============================================================
+   설정: 팀 판정 기준은 여기서만 고치면 됩니다. (팀 허브 '필수 보장' 기준, 11/16 2차)
+   - 표현은 있음 · 부족 · 보완 · 없음 4가지
+   - 실손: 금액 대신 가입 여부만 (있음/없음)
+   - 암: 일반암 진단 합계가 기준 이상이면 있음, 그 밑이면 부족
+   - 뇌: 뇌혈관질환 진단이 기준 이상이면 있음, 밑이면 부족 / 뇌혈관 없이 뇌졸중·뇌출혈만 있으면 보완
+   - 심장: 허혈성심장질환 진단이 기준 이상이면 있음, 밑이면 부족 / 허혈성 없이 급성심근경색만 있으면 보완
+   - 간병인: 간병인 일당·지원이 있으면 있음 / 간호간병통합만 있으면 보완
+   ============================================================ */
+const CONFIG = {
+  std: { cancer: 5000, cere: 1000, heart: 1000, surg15: 500 },   // 만원 (surg15: 1~5종 수술비, 5종 기준)
+  // 결과를 받는 설계사 이름. 팀원마다 링크 뒤에 ?n=이름 을 붙여 보내면 그 이름이 나와요 (예: .../?n=홍길동)
+  agent: (() => { try { const n = (new URLSearchParams(location.search).get('n') || '').replace(/[^가-힣a-zA-Z ]/g, '').trim().slice(0, 12); return n ? `${n} 설계사` : '담당 설계사'; } catch (_) { return '담당 설계사'; } })(),
+};
+const GROUPS = [
+  ['실비', ['질병입원의료비','질병외래의료비','질병처방조제료','상해입원의료비','상해외래의료비','상해처방조제료']],
+  ['3대진단', ['일반암진단','소액암(유사암)진단','고액암진단','뇌혈관질환진단','뇌졸중질환진단','뇌출혈질환진단','허혈성심장질환진단','급성심근경색진단']],
+  ['수술비', ['질병수술','상해수술','질병1-5종수술','상해1-5종수술','암수술','뇌혈관질환수술','허혈성심장질환수술']],
+  ['입원일당', ['질병입원','상해입원']],
+  ['치매 진단', ['경증이상 치매진단','중등도이상 치매진단','중증이상 치매진단','표적치매약물허가치료비']],
+  ['장기요양 진단', ['장기요양진단 (1~5급, 1~4급 포함)','주야간보호·복지용구·방문요양 (1~인지지원)','재가급여 보장 (1~4, 1~5급 포함)','시설급여 보장 (1~4, 1~5급 포함)','복합재가급여 보장 (1~5급)']],
+  ['간병인', ['간병인사용일당','간병인지원일당','간호간병통합서비스사용일당','간병인비용지원']],
+  ['사망', ['질병사망','상해사망']],
+  ['후유장해', ['질병80%이상후유장해','질병80%미만후유장해','상해80%이상후유장해','상해80%미만후유장해']],
+  ['골절화상', ['골절진단','화상진단']],
+  ['생활배상책임', ['(가족)일상생활배상책임']],
+  ['운전자', ['교통사고처리지원금','벌금(대물)','벌금(대인)','변호사선임비용','자동차부상치료비']],
+  ['화재', ['화재벌금']],
+  ['치아', ['보존치료','보철치료']],
+];
+// 필수 보장 5가지 판정. v(이름) = 확인 화면에서 확정한 금액(만원)
+function essentials(v) {
+  const S = CONFIG.std, gr = (x, min) => x <= 0 ? '없음' : x < min ? '부족' : '있음';
+  const sil = ['질병입원의료비','질병외래의료비','상해입원의료비','상해외래의료비'].some((n) => v(n) > 0);
+  const ca = v('일반암진단'), ce = v('뇌혈관질환진단'), ceN = Math.max(v('뇌졸중질환진단'), v('뇌출혈질환진단'));
+  const is = v('허혈성심장질환진단'), ami = v('급성심근경색진단');
+  const care = Math.max(v('간병인사용일당'), v('간병인지원일당'), v('간병인비용지원')), nurse = v('간호간병통합서비스사용일당');
+  return [
+    { name: '실손', verdict: sil ? '있음' : '없음', amt: null, why: '실손은 금액 대신 가입 여부만 봐요' },
+    { name: '암', verdict: gr(ca, S.cancer), amt: ca, why: `일반암 진단 합계 · ${fmt(S.cancer)}원 이상이면 있음` },
+    ce > 0 ? { name: '뇌', verdict: gr(ce, S.cere), amt: ce, why: `뇌혈관질환 진단 · ${fmt(S.cere)}원 이상이면 있음` }
+      : { name: '뇌', verdict: ceN > 0 ? '보완' : '없음', amt: ceN || 0, why: ceN > 0 ? '뇌혈관질환 진단 없이 뇌졸중·뇌출혈만 있어요. 범위를 넓히면 좋아요' : '뇌 진단 보장이 없어요' },
+    is > 0 ? { name: '심장', verdict: gr(is, S.heart), amt: is, why: `허혈성심장질환 진단 · ${fmt(S.heart)}원 이상이면 있음` }
+      : { name: '심장', verdict: ami > 0 ? '보완' : '없음', amt: ami || 0, why: ami > 0 ? '허혈성심장질환 진단 없이 급성심근경색만 있어요. 범위를 넓히면 좋아요' : '심장 진단 보장이 없어요' },
+    v('간병인사용일당') > 0 ? { name: '간병인', verdict: '있음', amt: null, tag: '사용일당', why: '간병인을 쓰면 하루마다 받는 간병인사용일당이 있어요' }
+      : care > 0 ? { name: '간병인', verdict: '있음', amt: null, tag: '지원형', why: `간병인사용일당은 없고 ${['간병인지원일당', '간병인비용지원'].filter((n) => v(n) > 0).join('·')}으로 준비돼 있어요` }
+      : { name: '간병인', verdict: nurse > 0 ? '보완' : '없음', amt: null, why: nurse > 0 ? '간호간병통합서비스만 있어요' : '간병인 보장이 없어요' },
+  ];
+}
+// 필수 보장별 '왜 필요한지' (숫자·통계 없이 보장의 역할만 설명. 통계는 원문 확인 후 추가)
+const NEED = {
+  실손: { t: '병원에서 진료받고 낸 의료비의 상당 부분을 돌려받는 보장이에요. 입원, 통원, 약값처럼 살면서 가장 자주 생기는 병원비를 막아 줘서 다른 보장의 바탕이 돼요. 한 사람이 여러 개 들어도 실제 낸 돈 안에서만 나눠 받기 때문에, 금액보다 가입했는지가 중요해요.', std: '표준보장: 가입 여부만 봐요' },
+  암: { t: '암으로 진단받으면 정해진 금액을 한 번에 받는 보장이에요. 치료비는 물론이고, 치료하는 동안 일을 쉬게 될 때 생활비로도 쓸 수 있어요. 유사암(갑상선암 등)은 보통 따로 적게 나오기 때문에, 일반암 진단비가 얼마인지가 핵심이에요.',
+    std: '표준보장: 일반암 진단비 5천만원 이상이면 있음',
+    st: ['기대수명까지 살면 남자는 약 2명 중 1명(44.6%), 여자는 약 3명 중 1명(38.2%)이 암에 걸릴 것으로 추정돼요.', '2025년 사망자 4명 중 1명꼴(24.9%)이 암으로 사망했어요.'],
+    src: [['국가암정보센터 암 발생률 (2023년 국가암등록통계)', 'https://www.cancer.go.kr/lay1/S1T504C639/sublink.do'], ['국가암정보센터 주요암 사망분율 (2025년 사망원인통계)', 'https://www.cancer.go.kr/lay1/S1T645C646/contents.do']] },
+  뇌: { t: '뇌혈관질환 진단비는 뇌에 생기는 혈관 질환을 넓게 보장해요. 뇌출혈 진단비만 있으면 뇌경색은, 뇌졸중 진단비만 있으면 그 밖의 뇌혈관질환은 받지 못할 수 있어요. 그래서 범위가 가장 넓은 뇌혈관질환 진단비를 기준으로 봐요.',
+    std: '표준보장: 뇌혈관질환 진단비 1천만원 이상이면 있음, 뇌졸중·뇌출혈만 있으면 보완',
+    st: ['뇌혈관질환은 2025년 우리나라 사망원인 4위예요.'], src: [['국가데이터처 2025년 사망원인통계 (e-나라지표)', 'https://www.index.go.kr/unify/idx-info.do?idxCd=1012']] },
+  심장: { t: '허혈성심장질환은 협심증과 급성심근경색처럼 심장 혈관이 좁아지거나 막히는 병을 함께 보장해요. 급성심근경색 진단비만 있으면 더 흔한 협심증으로 진단받았을 때는 받지 못해요. 그래서 허혈성심장질환 진단비를 기준으로 봐요.',
+    std: '표준보장: 허혈성심장질환 진단비 1천만원 이상이면 있음, 급성심근경색만 있으면 보완',
+    st: ['심장질환은 2025년 우리나라 사망원인 2위예요.'], src: [['국가데이터처 2025년 사망원인통계 (e-나라지표)', 'https://www.index.go.kr/unify/idx-info.do?idxCd=1012']] },
+  간병인: { t: '입원해서 간병인을 쓸 때 하루 단위로 비용을 받는 보장이에요. 간병인사용일당은 간병인을 쓴 날만큼 받고, 간병인지원일당은 보험사가 간병인을 보내 주는 방식이에요. 간호간병통합서비스 일당은 그 병동에 입원했을 때만 받아서 범위가 좁아요.',
+    std: '표준보장: 간병인 일당·지원이 있으면 있음, 간호간병통합만 있으면 보완' },
+};
+const needHtml = (n) => { const x = NEED[n]; return `<p>${esc(x.t)}</p><p class="stdl">${esc(x.std)}</p>${x.st ? `<ul class="st">${x.st.map((t) => `<li>${esc(t)}</li>`).join('')}</ul><p class="src">출처: ${x.src.map(([l, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(l)}</a>`).join(' · ')}</p>` : ''}`; };
+// 예시 데이터(가상의 고객). 실제 고객 정보가 아닙니다.
+const DEMO = {'질병입원의료비':5000,'질병외래의료비':25,'상해입원의료비':5000,'상해외래의료비':25,'일반암진단':2000,'소액암(유사암)진단':400,'뇌출혈질환진단':1000,'급성심근경색진단':1000,'질병수술':30,'상해수술':30,'암수술':300,'질병사망':1000,'상해사망':3000,'상해80%이상후유장해':3000,'골절진단':30,'(가족)일상생활배상책임':10000};
+
+const ITEMS = GROUPS.flatMap(([g, list]) => list.map((name) => ({ group: g, name })));
+const VERDICTS = ['있음', '보완', '부족', '없음'];
+const VCOLOR = { 있음: 'var(--ok)', 보완: 'var(--fix)', 부족: 'var(--low)', 없음: 'var(--none)' };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => n >= 10000 && n % 10000 === 0 ? `${n / 10000}억` : n >= 10000 ? `${Math.floor(n / 10000)}억 ${(n % 10000).toLocaleString()}만` : `${n.toLocaleString()}만`;
+
+let state = { values: {}, flags: {}, crops: {} };
+
+let curView = 'upload', maxStep = 1;
+const STEP = { upload: 1, work: 1, check: 2, result: 3, health: 4, plan: 5 }, VIEW = { 1: 'upload', 2: 'check', 3: 'result', 4: 'health', 5: 'plan' };
+function show(view, push = true) {
+  if (view === 'result') renderResult();
+  if (push && view !== curView && view !== 'work') { try { history.pushState({ view }, ''); } catch (_) {} }
+  curView = view;
+  for (const v of ['upload', 'work', 'check', 'result', 'health', 'plan']) $('v-' + v).hidden = v !== view;
+  const step = STEP[view]; maxStep = Math.max(maxStep, step);
+  document.querySelectorAll('#steps button').forEach((b) => { const n = +b.dataset.s; b.classList.toggle('on', n === step); b.disabled = n > maxStep || (n > 1 && !Object.keys(state.values).length); });
+  window.scrollTo({ top: 0 });
+}
+
+/* ---------------- PDF 읽기 ---------------- */
+let pdfjs = null;
+async function loadPdfjs() {
+  if (pdfjs) return pdfjs;
+  pdfjs = await import(new URL('vendor/pdfjs/pdf.min.js', location.href).href);
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.js', location.href).href;
+  return pdfjs;
+}
+let ocr = null;
+async function getOcr() {
+  if (ocr) return ocr;
+  const base = new URL('vendor/tesseract/', location.href).href;
+  // 한국어 글자 데이터(gzip). 정적 호스팅에서 바이너리로 받도록 .wasm 확장자를 붙여 둡니다.
+  const resp = await fetch(base + 'lang/kor.traineddata.gz.wasm');
+  if (!resp.ok) throw new Error('lang');
+  const data = new Uint8Array(await resp.arrayBuffer());
+  ocr = await Tesseract.createWorker([{ code: 'kor', data }], 1, { workerPath: base + 'worker.min.js', corePath: base, workerBlobURL: false, cacheMethod: 'none' });
+  return ocr;
+}
+
+function progress(msg, frac) { $('workMsg').textContent = msg; $('workBar').style.width = Math.round(frac * 100) + '%'; }
+
+async function renderPages(file) {
+  const lib = await loadPdfjs();
+  const pdf = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+  const pages = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const v1 = page.getViewport({ scale: 1 });
+    let scale = 1600 / v1.width;
+    if (v1.width * scale * v1.height * scale > 15e6) scale = Math.sqrt(15e6 / (v1.width * v1.height));
+    const vp = page.getViewport({ scale });
+    const c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    pages.push(c);
+  }
+  return pages;
+}
+
+// 표의 세로선·가로선을 찾아 "소분류 / 합계" 칸의 위치를 잡습니다.
+function findRows(canvas) {
+  const W = canvas.width, H = canvas.height, k = W / 941;
+  const d = canvas.getContext('2d').getImageData(0, 0, W, H).data;
+  const L = new Uint8Array(W * H);
+  for (let i = 0, j = 0; j < L.length; i += 4, j++) L[j] = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+  const isLine = (v) => v >= 185 && v <= 241;
+  // 세로선
+  const score = new Uint32Array(W);
+  for (let y = 0; y < H; y++) { const o = y * W; for (let x = 0; x < W; x++) if (isLine(L[o + x])) score[x]++; }
+  const max = Math.max(...score);
+  const xs = [];
+  for (let x = 0; x < W; x++) if (score[x] >= max * 0.5) {
+    const last = xs[xs.length - 1];
+    if (last && x - last.end <= 3 * k) { last.end = x; if (score[x] > score[last.x]) last.x = x; } else xs.push({ x, end: x });
+  }
+  const cols = xs.map((c) => c.x);
+  if (cols.length < 4) return null;
+  const [, c2, c3, c4] = cols;
+  // 가로선(소분류 칸 전체를 가로지르는 연한 선)
+  const a = Math.round(c2 + 4 * k), b = Math.round(c3 - 4 * k), n = b - a;
+  const sep = [];
+  for (let y = 0; y < H; y++) {
+    const o = y * W; let cnt = 0;
+    for (let x = a; x < b; x++) if (isLine(L[o + x])) cnt++;
+    if (cnt / n >= 0.85) { const last = sep[sep.length - 1]; if (last && y - last.end <= 2) last.end = y; else sep.push({ start: y, end: y }); }
+  }
+  const rows = [];
+  for (let i = 0; i + 1 < sep.length; i++) {
+    const top = sep[i].end + 1, bot = sep[i + 1].start - 1;
+    if (bot - top < 25 * k) continue;
+    let white = 0, tot = 0;
+    for (let y = top; y <= bot; y += 2) { const o = y * W; for (let x = a; x < b; x += 2) { tot++; if (L[o + x] >= 250) white++; } }
+    if (white / tot < 0.6) continue;
+    rows.push({ top, bot, name: [Math.round(c2 + 3 * k), Math.round(c3 - 3 * k)], amt: [Math.round(c3 + 3 * k), Math.round(c4 - 3 * k)] });
+  }
+  return { rows, L, W, k };
+}
+
+// 칸 하나를 잘라 OCR용 이미지로 만듭니다. darkOnly면 진한 글자(금액 숫자)만 남깁니다.
+function cellCanvas(src, L, W, x0, x1, y0, y1, darkOnly, scale) {
+  const w = x1 - x0, h = y1 - y0, pad = 12;
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * scale) + pad * 2; c.height = Math.round(h * scale) + pad * 2;
+  const t = document.createElement('canvas'); t.width = w; t.height = h;
+  const tc = t.getContext('2d'); const img = tc.createImageData(w, h);
+  let dark = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let v = L[(y0 + y) * W + x0 + x];
+    if (v < 120) dark++;
+    v = darkOnly ? (v < 150 ? v : 255) : (v > 215 ? 255 : v);
+    const p = (y * w + x) * 4; img.data[p] = img.data[p + 1] = img.data[p + 2] = v; img.data[p + 3] = 255;
+  }
+  tc.putImageData(img, 0, 0);
+  const cc = c.getContext('2d'); cc.fillStyle = '#fff'; cc.fillRect(0, 0, c.width, c.height);
+  cc.imageSmoothingQuality = 'high'; cc.drawImage(t, pad, pad, c.width - pad * 2, c.height - pad * 2);
+  return { canvas: c, dark };
+}
+
+const norm = (s) => s.replace(/[\s()·.,~\-]/g, '').replace(/[|l]/g, '1');
+function lev(a, b) {
+  const m = a.length, n = b.length, dp = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { let prev = dp[0]; dp[0] = i; for (let j = 1; j <= n; j++) { const t = dp[j]; dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
+  return dp[n];
+}
+
+async function extract(file) {
+  progress('PDF를 펼치는 중', 0.05);
+  const pages = await renderPages(file);
+  progress('보장 표를 찾는 중', 0.15);
+  const cells = [];
+  for (const p of pages) { const r = findRows(p); if (r) for (const row of r.rows) cells.push({ ...row, r, page: p }); }
+  if (cells.length < 10) throw new Error('보장 표를 찾지 못했어요. 설계사에게 받은 보장분석표 PDF가 맞는지 확인해 주세요.');
+  progress('글자 인식 도구를 불러오는 중', 0.2);
+  const w = await getOcr();
+  const byOrder = cells.length === ITEMS.length && !window.__forceNames;
+  const values = {}, flags = {}, crops = {};
+  // 순서와 칸 수가 양식과 다르면 소분류 이름을 읽어 맞춥니다.
+  let names = ITEMS.map((it) => it.name);
+  if (!byOrder) {
+    await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '' });
+    names = [];
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i]; progress(`담보 이름 읽는 중 (${i + 1}/${cells.length})`, 0.2 + 0.4 * i / cells.length);
+      const { canvas } = cellCanvas(c.page, c.r.L, c.r.W, c.name[0], c.name[1], c.top + 2, c.bot - 1, false, 2);
+      const txt = norm((await w.recognize(canvas)).data.text);
+      let best = null, bd = 1e9;
+      for (const it of ITEMS) { const t = norm(it.name); const dd = lev(txt, t) / Math.max(t.length, 1); if (dd < bd) { bd = dd; best = it.name; } }
+      names.push(bd <= 0.45 ? best : null);
+    }
+  }
+  await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789,' });
+  const base = byOrder ? 0.2 : 0.6;
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i], name = names[i];
+    progress(`금액 읽는 중 (${i + 1}/${cells.length})`, base + (0.98 - base) * i / cells.length);
+    if (!name) continue;
+    const { canvas, dark } = cellCanvas(c.page, c.r.L, c.r.W, c.amt[0], c.amt[1], c.top + 2, c.bot - 1, true, 2.5);
+    if (dark < 6 * c.r.k) { values[name] = 0; continue; }
+    const res = (await w.recognize(canvas)).data;
+    const digits = res.text.replace(/[^0-9]/g, '');
+    values[name] = digits ? parseInt(digits, 10) : 0;
+    if (!digits || res.confidence < 70) flags[name] = true;
+    // 확인 화면에 원본 칸을 같이 보여 줍니다(금액 칸만, 개인정보 없음).
+    const vis = cellCanvas(c.page, c.r.L, c.r.W, c.amt[0], c.amt[1], c.top + 2, c.bot - 1, false, 1);
+    crops[name] = vis.canvas.toDataURL('image/png');
+  }
+  const missing = ITEMS.filter((it) => !(it.name in values));
+  missing.forEach((it) => { values[it.name] = 0; flags[it.name] = true; });
+  progress('정리하는 중', 1);
+  return { values, flags, crops, missing: missing.length };
+}
+
+/* ---------------- 화면 ---------------- */
+const CORE_G = ['실비', '3대진단', '수술비', '간병인'];  // 주요 담보. 나머지는 '기타 담보'로 접어서 보여줌
+function renderCheck(note) {
+  $('checkMsg').textContent = note;
+  const grpHtml = (g) => {
+    const items = ITEMS.filter((it) => it.group === g);
+    return `<div class="grp"><h3>${esc(g)}</h3><div class="scroll"><table><thead><tr><th>담보</th><th class="num">가입 금액</th></tr></thead><tbody>${items.map((it) => {
+      const v = state.values[it.name] || 0, f = state.flags[it.name], crop = state.crops[it.name];
+      return `<tr class="${v ? '' : 'zero'} ${f ? 'check' : ''}"><td class="name">${esc(it.name)}${f ? '<span class="flag">확인이 필요해요</span>' : ''}</td><td class="num"><label class="amt"><input inputmode="numeric" data-n="${esc(it.name)}" value="${v ? v.toLocaleString() : ''}" placeholder="-" aria-label="${esc(it.name)} 금액(만원)"><small>만원</small></label>${crop ? `<img class="crop" alt="PDF 원본 칸" src="${crop}" style="margin-left:auto">` : ''}</td></tr>`;
+    }).join('')}</tbody></table></div></div>`;
+  };
+  const etc = GROUPS.map(([g]) => g).filter((g) => !CORE_G.includes(g)), etcItems = ITEMS.filter((it) => etc.includes(it.group));
+  const etcOpen = etcItems.some((it) => state.flags[it.name]);
+  $('checkBody').innerHTML = CORE_G.map(grpHtml).join('') + `<details class="etc"${etcOpen ? ' open' : ''}><summary>기타 담보 ${etcItems.length}개 <span class="std">(가입 ${etcItems.filter((it) => state.values[it.name]).length}개 · 눌러서 펼치기)</span></summary>${etc.map(grpHtml).join('')}</details>`;
+  $('checkBody').querySelectorAll('input').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const n = parseInt(inp.value.replace(/[^0-9]/g, ''), 10) || 0;
+      state.values[inp.dataset.n] = n;
+      delete state.flags[inp.dataset.n];
+      const tr = inp.closest('tr'); tr.classList.remove('check'); tr.classList.toggle('zero', !n);
+      tr.querySelector('.flag')?.remove();
+    });
+    inp.addEventListener('blur', () => { const n = state.values[inp.dataset.n]; inp.value = n ? n.toLocaleString() : ''; });
+  });
+}
+
+function renderResult() {
+  const v = (n) => state.values[n] || 0;
+  const ess = essentials(v);
+  const count = Object.fromEntries(VERDICTS.map((k) => [k, ess.filter((r) => r.verdict === k).length]));
+  const ok = ess.filter((r) => r.verdict === '있음').map((r) => r.name), need = ess.filter((r) => r.verdict !== '있음').map((r) => r.name);
+  $('resMsg').textContent = need.length ? `필수 보장 5가지 중 ${ok.length}가지가 준비돼 있어요. ${need.join('·')}은(는) 한번 살펴보면 좋아요.` : '필수 보장 5가지가 모두 준비돼 있어요.';
+  $('tally').innerHTML = ess.map((r) => `<div style="flex:1;background:${VCOLOR[r.verdict]}" title="${r.name} ${r.verdict}">${r.name}</div>`).join('');
+  $('legend').innerHTML = VERDICTS.map((k) => `<div><b style="color:${VCOLOR[k]}">${count[k]}</b><span>${k}</span></div>`).join('');
+  $('essBody').innerHTML = ess.map((r) => `<div class="ec"><div class="eh"><div><b>${r.name}</b>${r.tag ? `<span class="tag">${esc(r.tag)}</span>` : ''}<span class="why">${esc(r.why)}</span></div><span class="num ea">${r.amt == null ? (r.verdict === '있음' ? '가입' : '-') : r.amt ? fmt(r.amt) + '원' : '-'}</span><span class="v v-${r.verdict}">${r.verdict}</span></div>
+    <details class="need"><summary>왜 필요한가요? 근거 보기</summary>${needHtml(r.name)}</details></div>`).join('');
+  const bp = basePlan();
+  const rec = bp.items.length || bp.notes.length ? `<div class="rec"><h3>표준보장까지 채우려면</h3><ul>${bp.items.map((it) => `<li><b>${esc(PCAT[it.k].l)}</b> ${fmt(it.amt)}원 더 <span class="std">${esc(it.why)}</span></li>`).join('')}${ess.filter((r) => r.verdict !== '있음' && (r.name === '실손' || r.name === '간병인')).map((r) => `<li><b>${r.name}</b> ${r.name === '실손' ? '가입 필요' : '간병인 일당 준비'} <span class="std">보험료는 상담 안내</span></li>`).join('')}</ul><p class="std" style="margin:0">다음 단계에서 나이와 건강 상태를 체크하면 이만큼 더 채울 때 보험료를 볼 수 있고, 준비하고 싶은 보장을 직접 체크해 볼 수도 있어요.</p></div>` : '<div class="rec"><h3>필수 보장이 모두 준비돼 있어요</h3><p class="std" style="margin:0">다음 단계에서 더 준비하고 싶은 보장을 직접 넣어 보험료를 볼 수 있어요.</p></div>';
+  const listHtml = (gs) => { const h = ITEMS.filter((it) => gs.includes(it.group) && v(it.name) > 0); return h.map((it) => `<tr><td><span class="std">${esc(it.group)}</span> ${esc(it.name)}</td><td class="num">${fmt(v(it.name))}원</td></tr>`).join(''); };
+  const etcG = GROUPS.map(([g]) => g).filter((g) => !CORE_G.includes(g)), coreRows = listHtml(CORE_G), etcRows = listHtml(etcG);
+  $('resBody').innerHTML = rec + `<div class="grp"><h3>가입된 주요 담보</h3><div class="scroll"><table><tbody>${coreRows || '<tr><td>가입된 주요 담보가 없어요</td></tr>'}</tbody></table></div></div>
+    <details class="etc"><summary>기타 담보 <span class="std">(가입 ${ITEMS.filter((it) => etcG.includes(it.group) && v(it.name)).length}개 · 눌러서 펼치기)</span></summary><div class="scroll"><table><tbody>${etcRows || '<tr><td class="std">가입된 기타 담보가 없어요</td></tr>'}</tbody></table></div></details>`;
+}
+
+/* ---------------- 2단계: 나이·건강 체크 ----------------
+   유형 판정 (설계사 기준, 11/30):
+   - 건강할인: 꾸준히 먹는 약 없음 + 지금 다니는 병원 없음 + 입원·수술 없음 (대장용종 제거 같은 간단한 시술만 있으면 괜찮음)
+   - 표준: 약·통원은 없고, 간단한 입원·수술 이력만 있음
+   - 간편: 꾸준히 먹는 약이 있거나, 지금 병원에 다니고 있거나, 10대 질병 진단 이력이 있음
+   - 간편 중에서도 최근 3개월 입원·수술·추가검사 소견, 6대 중대질환 이력은 "심사 확인 필요" 표시 */
+const HQ = [
+  { id: 'med', t: '지금 꾸준히 먹고 있는 약이 있나요?', s: '혈압약·당뇨약·고지혈증약·수면제·신경안정제·진통제 등' },
+  { id: 'visit', t: '지금 치료 때문에 병원에 계속 다니고 있나요?', s: '최근 3개월 안에 진단·치료·투약을 받았다면 예' },
+  { id: 'op', t: '최근 5년 안에 입원하거나 수술한 적이 있나요?', s: '대장용종 제거처럼 간단한 시술 하나만 받았다면 아니오' },
+  { id: 'ten', t: '최근 5년 안에 아래 병을 진단받은 적이 있나요?', s: '암·백혈병·고혈압·협심증·심근경색·심장판막증·간경화·뇌졸중·당뇨병·에이즈' },
+  { id: 'soon', t: '최근 3개월 안에 의사에게 입원·수술·추가검사가 필요하다는 말을 들었나요?' },
+];
+function healthType(a) {
+  if (a.med || a.visit || a.ten) return { type: '간편', hard: a.soon || a.ten };
+  if (a.soon) return { type: '표준', hard: true };
+  return { type: a.op ? '표준' : '건강할인', hard: false };
+}
+// 연령대별 평균 월 보험료(만원). 출처: 팀 허브 상황별 설명자료 '토스 평균 보험료'(마이데이터 기준)
+const AVG = [[20, 24, 7], [25, 29, 10], [30, 34, 15], [35, 39, 18], [40, 44, 23], [45, 49, 27], [50, 54, 28], [55, 59, 28]];
+const AVG_SRC = '토스 마이데이터 기준 연령대 평균';
+/* 예상 월 보험료 (단위: 천원, [나이, 하위25%, 가운데값, 상위25%])
+   원천: 설계사 제공 보험사별 보험료 비교 자료(2026.11, 20년납·100세 만기 종합 설계안: 암 진단 3천만, 뇌혈관·허혈성 진단 각 1천만 등).
+   - 표준 남성: 20~70세 실제 보험사별 보험료에서 계산
+   - 그 외(건강할인·간편, 여성): 40~50세 실제 자료의 '표준 남성 대비 비율'을 표준 남성 나이별 보험료에 곱해 추정
+     (40세 미만은 40세 비율, 50세 초과는 50세 비율을 그대로 씀)
+   보험사 이름은 넣지 않았어요. */
+const PREM_STD_M = [[20, 172, 202, 230], [21, 177, 208, 237], [22, 182, 214, 243], [25, 198, 233, 265], [30, 233, 250, 289], [31, 239, 257, 298], [32, 244, 264, 306], [35, 261, 287, 334], [40, 289, 326, 377], [41, 295, 335, 388], [42, 301, 344, 400], [45, 320, 374, 440], [50, 355, 437, 528], [51, 362, 450, 544], [52, 369, 464, 561], [55, 391, 508, 621], [60, 421, 561, 718], [61, 430, 560, 750], [62, 436, 576, 774], [65, 506, 675, 850], [70, 535, 746, 957]];
+const PREM_RATIO = {"건강할인": {"남": [[40, 0.889, 0.834, 0.737], [41, 0.892, 0.833, 0.737], [42, 0.9, 0.834, 0.735], [45, 0.922, 0.829, 0.725], [50, 0.958, 0.824, 0.713]], "여": [[40, 0.713, 0.653, 0.589], [41, 0.708, 0.648, 0.582], [42, 0.704, 0.642, 0.575], [45, 0.688, 0.62, 0.548], [50, 0.648, 0.574, 0.502]]}, "간편": {"남": [[40, 1.087, 1.104, 1.032], [41, 1.092, 1.104, 1.034], [42, 1.096, 1.108, 1.035], [45, 1.116, 1.102, 1.032], [50, 1.127, 1.116, 1.021]], "여": [[40, 0.907, 0.902, 0.849], [41, 0.898, 0.899, 0.843], [42, 0.89, 0.892, 0.833], [45, 0.866, 0.861, 0.795], [50, 0.817, 0.81, 0.723]]}, "표준": {"여": [[40, 0.841, 0.816, 0.79], [41, 0.834, 0.809, 0.786], [42, 0.827, 0.799, 0.777], [45, 0.8, 0.77, 0.748], [50, 0.746, 0.711, 0.694]]}};
+function lerpRow(rows, age) {
+  if (age <= rows[0][0]) return rows[0].slice(1);
+  for (let i = 1; i < rows.length; i++) if (age <= rows[i][0]) {
+    const [a0, ...v0] = rows[i - 1], [a1, ...v1] = rows[i], t = (age - a0) / (a1 - a0);
+    return v0.map((x, j) => x + (v1[j] - x) * t);
+  }
+  return rows[rows.length - 1].slice(1);
+}
+function premRange(type, sex, age) {
+  if (age < 20 || age > 70) return null;
+  const base = lerpRow(PREM_STD_M, age);
+  // 비율은 가운데값 비율 하나로 곱해 범위 폭을 표준 남성과 같은 비율로 유지
+  const r = type === '표준' && sex === '남' ? 1 : lerpRow(PREM_RATIO[type][sex], age)[1];
+  const [lo, mid, hi] = base.map((x) => Math.round(x * r / 10));  // 만원
+  return { lo, mid, hi, measured: (type === '표준' && sex === '남') || (age >= 40 && age <= 50) };
+}
+const TYPES = [['건강할인', '약·통원·입원 이력이 없으면 보험료를 깎아 줘요'], ['표준', '간단한 입원·수술 이력이 있어도 일반 심사로 가입해요'], ['간편', '꾸준히 먹는 약이 있어도 질문을 줄여 가입해요']];
+
+function renderHealthQs() {
+  $('hQs').innerHTML = HQ.map((q) => `<div class="q" role="radiogroup" aria-label="${esc(q.t)}"><p>${esc(q.t)}${q.s ? `<small>${esc(q.s)}</small>` : ''}</p><div class="yn">
+    <label><input type="radio" name="${q.id}" value="y"><span>예</span></label><label><input type="radio" name="${q.id}" value="n"><span>아니오</span></label></div></div>`).join('');
+}
+/* 부족분 채우기 보험료: 보험사별 비교 자료의 담보별 보험료(가입금액 1만원당)를 그대로 써서
+   고객이 고른 담보·금액만큼 보험사마다 합산 → 보험사들 사이의 하위25%~상위25% 범위를 보여줌.
+   담보별 보험료는 각 파일의 '현재 나이'(표준 남성 20·30·40·50·60세, 나머지 40세) 값이고,
+   그 사이 나이는 전체 보험료의 나이별 변화율로 맞춤. 보험사 이름은 넣지 않음. */
+const PU = {"UNIT":{"표준남":{"20":[{"cancer":9.32,"cere":6.64,"isch":3.98,"small":1.8,"high":1.71,"bleed":1.16,"stroke":4.7,"ami":1.7,"ctx":16.28,"target":0.09,"chemo":3.79,"robot":1.3,"csurg":11.88,"bhsurg":4.54,"s15":27.64,"dsurg":319.4,"isurg":53.3,"clot":0.69,"hosp":5721.0,"icu":145.0,"ddis":18.13,"idis":0.6,"ddeath":6.04,"ideath":0.72},{"cancer":10.13,"cere":8.64,"isch":6.56,"small":2.5,"bleed":1.63,"stroke":6.48,"ami":2.57,"ctx":17.57,"target":0.16,"chemo":7.84,"robot":0.19,"csurg":12.88,"bhsurg":8.1,"s15":34.72,"dsurg":238.9,"isurg":56.6,"clot":1.06,"hosp":7813.0,"icu":168.0,"ddis":13.53,"idis":0.56,"ddeath":7.29,"ideath":0.57},{"cancer":8.39,"cere":7.0,"isch":4.5,"small":1.86,"high":0.81,"bleed":1.25,"stroke":5.41,"ami":1.73,"ctx":13.79,"target":0.06,"chemo":3.99,"robot":0.07,"csurg":12.16,"bhsurg":5.08,"s15":29.61,"dsurg":193.9,"isurg":57.8,"clot":0.64,"hosp":6231.0,"icu":186.0,"ddis":11.77,"idis":0.52,"ddeath":4.65,"ideath":0.56},{"cancer":9.26,"cere":7.87,"isch":4.83,"small":1.3,"high":1.57,"bleed":1.19,"stroke":4.83,"ami":1.84,"ctx":14.0,"target":0.21,"chemo":4.05,"robot":0.23,"csurg":10.11,"bhsurg":5.07,"s15":31.61,"dsurg":184.4,"isurg":68.5,"clot":0.72,"hosp":5726.0,"icu":139.0,"ddis":13.13,"idis":0.42,"ddeath":4.63,"ideath":0.49},{"cancer":9.07,"cere":7.96,"isch":5.9,"small":1.72,"stroke":4.99,"ami":2.1,"ctx":15.24,"target":0.1,"chemo":8.16,"robot":0.16,"csurg":14.02,"bhsurg":5.7,"s15":35.23,"dsurg":229.4,"isurg":62.9,"clot":0.74,"hosp":5047.0,"icu":109.0,"ddis":12.18,"idis":0.5,"ddeath":6.48,"ideath":0.44},{"cancer":9.93,"cere":8.42,"isch":6.25,"small":2.13,"high":1.0,"bleed":1.49,"stroke":5.96,"ami":2.08,"target":0.06,"chemo":6.6,"robot":0.09,"csurg":9.65,"bhsurg":4.77,"s15":25.98,"dsurg":184.7,"isurg":56.1,"clot":1.21,"hosp":5379.0,"icu":105.0,"ddis":16.84,"idis":0.48,"ddeath":5.44,"ideath":0.55},{"cancer":7.73,"cere":4.6,"isch":4.35,"small":2.19,"stroke":2.87,"ami":1.46,"target":0.12,"chemo":3.51,"robot":0.39,"csurg":11.77,"bhsurg":4.42,"s15":20.95,"dsurg":169.7,"isurg":46.5,"hosp":3689.0,"ddis":4.84,"idis":0.81,"ideath":0.63},{"cancer":7.04,"cere":4.52,"isch":3.45,"small":2.14,"high":0.74,"bleed":0.9,"stroke":3.59,"ami":1.47,"ctx":15.05,"target":1.59,"chemo":4.18,"csurg":18.69,"bhsurg":9.37,"s15":27.32,"dsurg":168.8,"isurg":46.4,"clot":0.39,"hosp":2707.0,"icu":65.0,"ddis":4.95,"idis":0.55,"ideath":0.48},{"cancer":8.0,"cere":5.9,"isch":5.7,"small":2.4,"bleed":1.1,"stroke":4.6,"ami":2.1,"ctx":10.89,"target":0.27,"chemo":4.7,"bhsurg":7.7,"s15":11.1,"dsurg":578.4,"isurg":60.3,"ddis":7.1,"idis":0.65},{"cancer":8.52,"cere":7.61,"isch":4.86,"small":1.4,"high":1.58,"bleed":1.42,"stroke":5.69,"ami":1.85,"ctx":13.61,"target":0.14,"chemo":5.52,"robot":0.09,"csurg":11.02,"bhsurg":6.0,"s15":28.69,"dsurg":183.5,"isurg":70.6,"clot":0.72,"hosp":6359.0,"icu":165.0,"ddis":12.94,"idis":0.41,"ddeath":4.77,"ideath":0.5},{"cancer":7.38,"cere":5.77,"isch":4.97,"small":3.6,"ami":1.66,"ctx":11.8,"target":0.2,"chemo":5.04,"csurg":9.4,"s15":26.69,"clot":0.44,"ddis":3.93,"ddeath":8.9,"ideath":1.6},{"cancer":9.51,"cere":7.95,"isch":5.18,"small":1.42,"high":1.6,"stroke":5.66,"ami":1.98,"ctx":14.23,"target":0.12,"chemo":4.39,"robot":0.24,"csurg":8.22,"bhsurg":4.98,"s15":25.25,"dsurg":181.6,"isurg":53.5,"hosp":4328.0,"icu":95.0,"ddis":10.87,"idis":0.4,"ddeath":5.22,"ideath":0.49},{"cancer":8.68,"cere":6.64,"isch":3.87,"small":3.6,"high":1.43,"bleed":1.59,"stroke":6.62,"ami":2.74,"ctx":13.53,"target":1.3,"chemo":5.3,"robot":2.31,"csurg":12.4,"bhsurg":4.35,"s15":25.13,"dsurg":114.7,"isurg":32.0,"clot":0.95,"hosp":6236.0,"icu":217.0,"ddis":14.57,"idis":0.58,"ddeath":5.12,"ideath":0.69},{"cancer":9.6,"cere":6.91,"isch":5.12,"small":2.1,"bleed":1.16,"stroke":4.99,"ami":1.96,"ctx":13.9,"target":0.19,"chemo":6.83,"robot":0.16,"csurg":12.39,"bhsurg":3.94,"s15":29.53,"dsurg":185.8,"isurg":57.5,"clot":0.64,"hosp":4947.0,"icu":171.0,"ddis":16.25,"idis":0.55,"ddeath":4.98,"ideath":0.53}],"30":[{"cancer":11.6,"cere":10.9,"isch":5.07,"small":2.4,"high":2.38,"bleed":1.83,"stroke":7.69,"ami":2.25,"ctx":19.73,"target":0.25,"chemo":5.72,"robot":1.78,"csurg":16.66,"bhsurg":6.3,"s15":37.41,"dsurg":456.1,"isurg":56.2,"clot":0.96,"hosp":7462.0,"icu":163.0,"ddis":25.95,"idis":0.76,"ddeath":8.26,"ideath":0.8},{"cancer":12.8,"cere":10.97,"isch":8.21,"small":2.81,"bleed":1.97,"stroke":8.17,"ami":3.25,"ctx":22.2,"target":0.47,"chemo":9.94,"robot":0.36,"csurg":16.22,"bhsurg":10.3,"s15":40.29,"dsurg":281.5,"isurg":54.7,"clot":1.34,"hosp":9259.0,"icu":169.0,"ddis":17.22,"idis":0.56,"ddeath":9.16,"ideath":0.59},{"cancer":11.67,"cere":9.82,"isch":6.11,"small":2.42,"high":1.01,"bleed":1.71,"stroke":7.56,"ami":2.39,"ctx":19.27,"target":0.12,"chemo":5.52,"robot":0.45,"csurg":16.86,"bhsurg":7.14,"s15":38.37,"dsurg":250.2,"isurg":56.0,"clot":0.89,"hosp":7913.0,"icu":194.0,"ddis":16.57,"idis":0.63,"ddeath":6.48,"ideath":0.61},{"cancer":14.61,"cere":11.99,"isch":7.07,"small":2.0,"high":2.36,"bleed":1.81,"stroke":7.64,"ami":2.85,"ctx":22.09,"target":0.38,"chemo":6.11,"robot":0.52,"csurg":16.0,"bhsurg":7.58,"s15":46.44,"dsurg":253.1,"isurg":76.6,"clot":1.13,"hosp":8072.0,"icu":171.0,"ddis":21.34,"idis":0.56,"ddeath":7.19,"ideath":0.62},{"cancer":12.01,"cere":10.08,"isch":8.02,"small":2.12,"high":2.13,"bleed":1.59,"stroke":6.7,"ami":2.57,"ctx":19.18,"target":0.24,"chemo":9.81,"robot":0.53,"csurg":16.22,"bhsurg":8.8,"s15":46.15,"dsurg":261.0,"isurg":61.2,"clot":0.94,"hosp":6482.0,"icu":110.0,"ddis":16.37,"idis":0.51,"ddeath":7.49,"ideath":0.45},{"cancer":12.15,"cere":10.54,"isch":7.31,"small":2.56,"high":1.21,"bleed":1.76,"stroke":7.31,"ami":2.41,"target":0.26,"chemo":8.61,"robot":0.37,"csurg":12.88,"bhsurg":6.33,"s15":32.55,"dsurg":216.2,"isurg":53.1,"clot":1.56,"hosp":6559.0,"icu":104.0,"ddis":22.62,"idis":0.58,"ddeath":7.36,"ideath":0.62},{"cancer":10.18,"small":2.62,"stroke":3.08,"ami":1.61,"ctx":17.23,"target":0.51,"chemo":0.76,"csurg":2.98,"bhsurg":4.18,"isurg":3.4,"clot":0.01,"ddis":57.27,"idis":0.91},{"cancer":9.67,"cere":8.29,"isch":6.88,"small":3.2,"high":0.9,"bleed":1.23,"stroke":5.2,"ami":2.04,"ctx":16.04,"target":0.32,"chemo":6.63,"robot":0.7,"csurg":14.77,"bhsurg":6.23,"s15":28.48,"dsurg":191.4,"clot":0.41,"ddis":6.76,"idis":0.65,"ideath":0.63},{"cancer":9.77,"cere":8.59,"isch":5.39,"small":2.55,"high":0.91,"bleed":1.18,"ami":2.31,"ctx":15.12,"target":0.5,"chemo":6.0,"robot":0.67,"csurg":18.1,"bhsurg":6.06,"s15":26.23,"dsurg":184.1,"isurg":38.3,"clot":0.72,"hosp":4521.0,"icu":154.0,"ddis":5.77,"idis":0.9,"ideath":0.78},{"cancer":12.87,"cere":7.1,"isch":6.07,"small":3.4,"bleed":1.24,"stroke":5.37,"ami":1.85,"ctx":18.2,"target":2.27,"chemo":7.46,"robot":4.02,"bhsurg":1.52,"s15":33.1,"hosp":5073.0,"ddis":8.62,"idis":0.34},{"cancer":10.23,"cere":6.21,"isch":5.59,"small":2.8,"high":1.5,"bleed":1.0,"stroke":3.92,"ami":2.09,"target":0.3,"chemo":4.31,"robot":0.76,"csurg":16.86,"bhsurg":8.31,"s15":21.4,"dsurg":206.6,"isurg":53.2,"hosp":3430.0,"icu":127.0,"ddis":6.3,"idis":1.01,"ideath":1.0},{"cancer":10.74,"cere":7.58,"isch":5.82,"small":3.18,"high":1.05,"bleed":1.18,"stroke":5.16,"ami":1.97,"target":0.71,"chemo":5.98,"robot":1.61,"csurg":19.11,"bhsurg":7.01,"s15":31.9,"dsurg":223.8,"isurg":39.0,"clot":0.63,"hosp":4979.0,"icu":150.0,"ddis":9.71,"idis":0.89,"ideath":0.72},{"cancer":10.01,"cere":6.15,"isch":4.84,"small":2.69,"high":0.88,"bleed":1.19,"stroke":4.92,"ami":1.98,"ctx":20.2,"target":0.76,"chemo":6.0,"csurg":13.49,"bhsurg":6.83,"s15":37.7,"dsurg":221.0,"isurg":43.5,"clot":0.56,"hosp":3184.0,"icu":87.0,"ddis":7.19,"idis":0.66,"ideath":0.59},{"cancer":11.2,"cere":8.5,"isch":7.7,"small":3.1,"high":2.5,"bleed":1.7,"stroke":6.5,"ami":3.0,"ctx":15.52,"target":0.77,"chemo":6.2,"bhsurg":10.9,"s15":13.8,"dsurg":691.8,"isurg":59.9,"ddis":9.3,"idis":0.79},{"cancer":9.17,"cere":7.51,"isch":6.93,"small":3.45,"high":1.95,"bleed":1.42,"ami":2.41,"ctx":17.72,"target":0.3,"chemo":5.64,"robot":0.64,"csurg":16.13,"bhsurg":4.17,"s15":29.66,"dsurg":215.7,"isurg":30.9,"clot":0.86,"hosp":4136.0,"icu":158.0,"ddis":6.94,"idis":0.62,"ideath":0.85},{"cancer":10.71,"cere":9.62,"isch":6.0,"small":1.65,"high":1.89,"bleed":1.75,"stroke":7.17,"ami":2.32,"ctx":16.45,"target":0.37,"chemo":6.93,"robot":0.4,"csurg":13.88,"bhsurg":7.5,"s15":33.92,"dsurg":214.7,"isurg":68.8,"clot":0.9,"hosp":7135.0,"icu":167.0,"ddis":16.3,"idis":0.44,"ddeath":5.61,"ideath":0.48},{"cancer":10.73,"cere":8.06,"isch":6.59,"small":4.6,"high":4.46,"bleed":1.98,"stroke":4.62,"ami":2.27,"ctx":17.58,"target":0.89,"chemo":7.27,"robot":1.22,"csurg":13.3,"bhsurg":5.74,"s15":35.98,"isurg":37.0,"clot":0.61,"hosp":4299.0,"icu":164.0,"ddis":5.28,"idis":0.95,"ddeath":12.7,"ideath":3.1},{"cancer":10.96,"cere":8.17,"isch":7.52,"small":3.16,"high":1.73,"bleed":1.54,"stroke":6.34,"ami":2.25,"target":0.36,"chemo":5.7,"robot":0.97,"csurg":19.9,"bhsurg":3.99,"s15":34.01,"dsurg":238.0,"isurg":52.1,"clot":1.95,"hosp":6249.0,"icu":240.0,"ddis":11.82,"idis":1.04,"ideath":1.04},{"cancer":14.64,"cere":12.2,"isch":7.85,"small":1.92,"high":2.36,"bleed":1.96,"stroke":8.63,"ami":3.04,"ctx":20.28,"target":0.38,"chemo":6.68,"robot":0.5,"csurg":10.72,"bhsurg":6.87,"s15":33.7,"dsurg":204.3,"isurg":60.5,"clot":1.73,"hosp":6160.0,"icu":112.0,"ddis":17.06,"idis":0.52,"ddeath":7.89,"ideath":0.61},{"cancer":12.02,"cere":8.91,"isch":5.16,"small":4.57,"high":1.98,"bleed":2.3,"stroke":8.87,"ami":4.3,"ctx":18.28,"target":0.21,"chemo":7.09,"robot":2.98,"csurg":18.73,"bhsurg":5.77,"s15":29.57,"dsurg":130.5,"isurg":29.7,"clot":1.46,"hosp":7847.0,"icu":210.0,"ddis":21.5,"idis":0.62,"ddeath":7.45,"ideath":0.91},{"cancer":13.0,"cere":9.39,"isch":6.77,"small":2.7,"bleed":1.56,"stroke":6.81,"ami":2.66,"ctx":18.82,"target":0.46,"chemo":9.27,"robot":0.5,"csurg":16.88,"bhsurg":5.29,"s15":37.18,"dsurg":227.1,"isurg":59.2,"clot":0.87,"hosp":6214.0,"icu":197.0,"ddis":22.28,"idis":0.63,"ddeath":6.68,"ideath":0.58}],"40":[{"cancer":15.7,"cere":14.84,"isch":6.26,"small":3.0,"high":3.12,"bleed":2.41,"stroke":10.44,"ami":2.92,"ctx":26.7,"target":0.41,"chemo":7.72,"robot":2.24,"csurg":22.13,"bhsurg":8.1,"s15":46.35,"dsurg":567.1,"isurg":58.5,"clot":1.31,"hosp":9662.0,"icu":186.0,"ddis":36.25,"idis":0.88,"ddeath":11.27,"ideath":0.89},{"cancer":17.15,"cere":14.91,"isch":11.3,"small":3.28,"bleed":2.6,"stroke":11.07,"ami":4.48,"ctx":29.83,"target":1.07,"chemo":13.47,"robot":0.64,"csurg":21.52,"bhsurg":13.4,"s15":49.63,"dsurg":343.2,"isurg":56.6,"clot":1.83,"hosp":11951.0,"icu":185.0,"ddis":23.71,"idis":0.6,"ddeath":12.45,"ideath":0.69},{"cancer":16.55,"cere":13.95,"isch":8.43,"small":2.98,"high":1.35,"bleed":2.3,"stroke":10.63,"ami":3.34,"ctx":27.38,"target":0.37,"chemo":7.82,"robot":0.84,"csurg":23.5,"bhsurg":9.52,"s15":50.27,"dsurg":322.4,"isurg":58.2,"clot":1.25,"hosp":10283.0,"icu":210.0,"ddis":23.87,"idis":0.7,"ddeath":9.23,"ideath":0.72},{"cancer":19.92,"cere":16.62,"isch":9.58,"small":2.5,"high":3.12,"bleed":2.38,"stroke":10.44,"ami":3.88,"ctx":30.13,"target":0.7,"chemo":8.34,"robot":0.94,"csurg":21.72,"bhsurg":10.13,"s15":58.71,"dsurg":314.1,"isurg":77.8,"clot":1.56,"hosp":10447.0,"icu":186.0,"ddis":30.19,"idis":0.6,"ddeath":9.91,"ideath":0.73},{"cancer":15.88,"cere":13.55,"isch":10.7,"small":2.62,"high":2.73,"bleed":2.01,"stroke":8.87,"ami":3.39,"ctx":25.97,"target":0.56,"chemo":13.05,"robot":0.87,"csurg":21.49,"bhsurg":11.0,"s15":56.55,"dsurg":315.2,"isurg":62.6,"clot":1.26,"hosp":8211.0,"icu":124.0,"ddis":22.54,"idis":0.52,"ddeath":10.22,"ideath":0.49},{"cancer":16.5,"cere":14.42,"isch":10.07,"small":2.82,"high":1.51,"bleed":2.3,"stroke":9.93,"ami":3.29,"target":0.45,"chemo":11.78,"robot":0.66,"csurg":17.18,"bhsurg":8.4,"s15":38.42,"dsurg":259.8,"isurg":54.0,"clot":2.13,"hosp":8447.0,"icu":113.0,"ddis":32.02,"idis":0.63,"ddeath":10.13,"ideath":0.75},{"cancer":13.16,"small":2.78,"stroke":3.92,"ami":2.04,"ctx":22.33,"target":0.68,"chemo":0.97,"csurg":3.76,"bhsurg":5.35,"isurg":3.3,"clot":0.03,"ddis":75.71,"idis":1.04},{"cancer":12.96,"cere":10.61,"isch":8.49,"small":3.6,"high":1.11,"bleed":1.53,"stroke":6.78,"ami":2.65,"ctx":21.52,"target":0.6,"chemo":8.73,"robot":1.03,"csurg":19.2,"bhsurg":8.11,"s15":33.06,"dsurg":226.8,"clot":0.54,"ddis":9.1,"idis":0.71,"ideath":0.76},{"cancer":12.95,"cere":10.76,"isch":6.93,"small":2.76,"high":1.04,"bleed":1.46,"ami":3.03,"ctx":20.02,"target":0.87,"chemo":8.0,"robot":1.01,"csurg":23.5,"bhsurg":8.08,"s15":30.66,"dsurg":217.1,"isurg":36.0,"clot":0.95,"hosp":5408.0,"icu":201.0,"ddis":7.91,"idis":0.99,"ideath":0.97},{"cancer":16.64,"cere":9.2,"isch":7.94,"small":3.9,"bleed":1.56,"stroke":7.03,"ami":2.47,"ctx":23.64,"target":2.85,"chemo":9.59,"robot":5.02,"bhsurg":3.02,"s15":40.0,"hosp":6099.0,"ddis":11.7,"idis":0.47},{"cancer":13.85,"cere":8.02,"isch":7.45,"small":3.1,"high":1.8,"bleed":1.24,"stroke":5.13,"ami":2.56,"target":0.6,"chemo":5.73,"robot":1.67,"csurg":22.0,"bhsurg":10.59,"s15":25.3,"dsurg":243.9,"isurg":52.2,"hosp":4066.0,"icu":161.0,"ddis":8.6,"idis":1.11,"ideath":1.1},{"cancer":13.83,"cere":9.44,"isch":7.09,"small":3.43,"high":1.22,"bleed":1.45,"stroke":6.59,"ami":2.51,"target":1.13,"chemo":7.52,"robot":2.77,"csurg":23.79,"bhsurg":8.82,"s15":36.97,"dsurg":264.2,"isurg":38.2,"clot":0.74,"hosp":5831.0,"icu":190.0,"ddis":12.44,"idis":0.95,"ideath":0.83},{"cancer":13.4,"cere":8.08,"isch":6.27,"small":3.02,"high":1.07,"bleed":1.49,"stroke":6.49,"ami":2.61,"ctx":26.76,"target":1.24,"chemo":7.98,"csurg":17.99,"bhsurg":9.16,"s15":46.24,"dsurg":263.7,"isurg":42.4,"clot":0.75,"hosp":3720.0,"icu":112.0,"ddis":9.9,"idis":0.73,"ideath":0.72},{"cancer":14.3,"cere":10.5,"isch":9.1,"small":3.4,"high":3.0,"bleed":2.1,"stroke":8.1,"ami":3.7,"ctx":19.92,"target":1.4,"chemo":7.8,"bhsurg":13.8,"s15":15.7,"dsurg":645.0,"isurg":59.7,"ddis":11.8,"idis":0.84},{"cancer":12.01,"cere":9.93,"isch":8.84,"small":3.75,"high":2.41,"bleed":1.8,"ami":3.21,"ctx":23.31,"target":0.41,"chemo":7.0,"robot":1.21,"csurg":20.33,"bhsurg":5.51,"s15":33.78,"dsurg":251.3,"isurg":29.3,"clot":1.15,"hosp":4887.0,"icu":207.0,"ddis":9.26,"idis":0.68,"ideath":1.09},{"cancer":14.44,"cere":13.24,"isch":8.15,"small":2.0,"high":2.44,"bleed":2.32,"stroke":9.81,"ami":3.18,"ctx":22.32,"target":0.95,"chemo":9.34,"robot":0.7,"csurg":18.46,"bhsurg":9.2,"s15":42.52,"dsurg":260.6,"isurg":72.4,"clot":1.24,"hosp":9168.0,"icu":180.0,"ddis":23.0,"idis":0.47,"ddeath":8.02,"ideath":0.56},{"cancer":14.32,"cere":10.99,"isch":8.19,"small":5.1,"high":6.0,"bleed":2.5,"stroke":6.02,"ami":3.02,"ctx":23.41,"target":1.96,"chemo":9.88,"robot":2.34,"csurg":17.3,"bhsurg":7.52,"s15":43.78,"isurg":38.0,"clot":0.83,"hosp":5218.0,"icu":217.0,"ddis":7.09,"idis":1.12,"ddeath":17.1,"ideath":3.9},{"cancer":13.48,"cere":9.95,"isch":9.42,"small":3.4,"high":1.95,"bleed":1.69,"stroke":7.26,"ami":2.77,"target":0.57,"chemo":6.7,"robot":1.8,"csurg":22.6,"bhsurg":4.48,"s15":38.26,"dsurg":264.0,"isurg":48.5,"clot":2.41,"hosp":7136.0,"icu":275.0,"ddis":14.66,"idis":1.06,"ideath":1.18},{"cancer":19.77,"cere":16.64,"isch":10.57,"small":2.19,"high":3.02,"bleed":2.53,"stroke":11.69,"ami":4.11,"ctx":27.33,"target":0.76,"chemo":8.96,"robot":0.82,"csurg":14.09,"bhsurg":8.52,"s15":42.49,"dsurg":230.9,"isurg":61.7,"clot":2.36,"hosp":7901.0,"icu":120.0,"ddis":23.68,"idis":0.56,"ddeath":10.85,"ideath":0.71},{"cancer":16.65,"cere":12.57,"isch":7.08,"small":5.57,"high":2.65,"bleed":3.11,"stroke":12.55,"ami":5.88,"ctx":25.25,"target":0.43,"chemo":9.86,"robot":3.92,"csurg":25.85,"bhsurg":7.59,"s15":37.89,"dsurg":161.8,"isurg":30.8,"clot":2.04,"hosp":10310.0,"icu":229.0,"ddis":31.25,"idis":0.66,"ddeath":10.44,"ideath":1.03},{"cancer":17.74,"cere":12.78,"isch":9.03,"small":3.3,"bleed":2.01,"stroke":9.23,"ami":3.65,"ctx":25.74,"target":1.18,"chemo":12.77,"robot":1.1,"csurg":22.77,"bhsurg":7.19,"s15":46.48,"dsurg":274.4,"isurg":63.5,"clot":1.19,"hosp":8153.0,"icu":238.0,"ddis":31.2,"idis":0.69,"ddeath":9.18,"ideath":0.67}],"50":[{"cancer":21.32,"cere":20.33,"isch":7.92,"small":3.6,"high":4.1,"bleed":3.01,"stroke":14.02,"ami":3.64,"ctx":36.12,"target":1.18,"chemo":10.42,"robot":2.7,"csurg":29.55,"bhsurg":10.2,"s15":56.69,"dsurg":677.2,"isurg":58.3,"clot":1.71,"hosp":12503.0,"icu":215.0,"ddis":51.19,"idis":1.0,"ddeath":15.46,"ideath":0.97},{"cancer":23.62,"cere":20.38,"isch":15.42,"small":3.94,"bleed":3.32,"stroke":15.21,"ami":5.86,"ctx":40.97,"target":2.12,"chemo":18.5,"robot":1.02,"csurg":29.14,"bhsurg":17.1,"s15":60.15,"dsurg":405.5,"isurg":59.8,"clot":2.49,"hosp":15967.0,"icu":212.0,"ddis":33.8,"idis":0.67,"ddeath":17.67,"ideath":0.82},{"cancer":22.47,"cere":19.27,"isch":11.21,"small":3.5,"high":3.76,"bleed":2.82,"stroke":14.72,"ami":4.37,"ctx":37.34,"target":0.79,"chemo":11.95,"robot":1.14,"csurg":32.68,"bhsurg":12.3,"s15":61.24,"dsurg":378.0,"isurg":57.7,"clot":1.72,"hosp":12213.0,"icu":239.0,"ddis":36.25,"idis":0.71,"ddeath":12.09,"ideath":0.89},{"cancer":27.64,"cere":23.17,"isch":12.91,"small":3.1,"high":4.19,"bleed":3.01,"stroke":14.29,"ami":5.05,"ctx":41.4,"target":1.57,"chemo":11.54,"robot":1.63,"csurg":29.76,"bhsurg":13.4,"s15":73.58,"dsurg":386.8,"isurg":79.3,"clot":2.11,"hosp":13929.0,"icu":209.0,"ddis":43.91,"idis":0.64,"ddeath":13.87,"ideath":0.86},{"cancer":21.48,"cere":18.43,"isch":14.39,"small":3.26,"high":3.59,"bleed":2.48,"stroke":11.9,"ami":4.37,"ctx":35.57,"target":1.57,"chemo":17.66,"robot":1.31,"csurg":28.83,"bhsurg":13.7,"s15":66.13,"dsurg":373.1,"isurg":65.1,"clot":1.74,"hosp":10690.0,"icu":146.0,"ddis":31.88,"idis":0.56,"ddeath":14.36,"ideath":0.56},{"cancer":22.92,"cere":19.92,"isch":13.62,"small":3.16,"high":1.93,"bleed":2.92,"stroke":13.62,"ami":4.28,"target":1.27,"chemo":16.64,"robot":1.15,"csurg":23.46,"bhsurg":10.31,"s15":45.95,"dsurg":306.2,"isurg":53.6,"clot":2.92,"hosp":11188.0,"icu":125.0,"ddis":46.86,"idis":0.68,"ddeath":14.36,"ideath":0.93},{"cancer":17.2,"small":2.92,"stroke":4.86,"ami":2.39,"ctx":28.99,"target":1.26,"chemo":1.22,"csurg":4.67,"bhsurg":6.62,"isurg":3.3,"clot":0.06,"ddis":100.47,"idis":1.19},{"cancer":17.52,"cere":13.48,"isch":10.17,"small":4.0,"high":1.35,"bleed":1.76,"stroke":8.64,"ami":3.22,"ctx":29.06,"target":1.17,"chemo":11.39,"robot":1.99,"csurg":24.43,"bhsurg":10.09,"s15":36.26,"dsurg":248.9,"clot":0.69,"ddis":12.5,"idis":0.81,"ideath":0.94},{"cancer":17.34,"cere":14.18,"isch":8.61,"small":2.9,"high":1.21,"bleed":1.7,"ami":3.7,"ctx":26.53,"target":1.52,"chemo":10.3,"robot":1.96,"csurg":30.2,"bhsurg":10.34,"s15":34.25,"dsurg":237.7,"isurg":35.0,"clot":1.24,"hosp":6610.0,"icu":263.0,"ddis":11.05,"idis":1.13,"ideath":1.22},{"cancer":21.98,"cere":12.0,"isch":10.39,"small":4.4,"bleed":1.89,"stroke":9.17,"ami":3.14,"ctx":31.34,"target":3.51,"chemo":12.6,"robot":6.35,"bhsurg":5.73,"s15":48.2,"hosp":7592.0,"ddis":16.55,"idis":0.77},{"cancer":19.2,"cere":10.1,"isch":9.52,"small":3.3,"high":2.1,"bleed":1.44,"stroke":6.55,"ami":2.98,"target":1.1,"chemo":7.61,"robot":4.29,"csurg":28.64,"bhsurg":12.86,"s15":29.0,"dsurg":268.1,"isurg":49.7,"hosp":4934.0,"icu":208.0,"ddis":11.9,"idis":1.27,"ideath":1.4},{"cancer":17.88,"cere":11.38,"isch":8.35,"small":3.6,"high":1.44,"bleed":1.66,"stroke":8.21,"ami":2.98,"target":2.01,"chemo":9.41,"robot":4.56,"csurg":29.31,"bhsurg":10.82,"s15":41.56,"dsurg":295.7,"isurg":37.9,"clot":0.87,"hosp":6965.0,"icu":241.0,"ddis":16.25,"idis":1.03,"ideath":0.98},{"cancer":18.14,"cere":10.39,"isch":7.88,"small":3.3,"high":1.29,"bleed":1.79,"stroke":8.51,"ami":3.27,"ctx":35.86,"target":2.16,"chemo":10.78,"csurg":24.13,"bhsurg":12.09,"s15":54.94,"dsurg":297.6,"isurg":42.0,"clot":1.0,"hosp":4640.0,"icu":150.0,"ddis":14.18,"idis":0.87,"ideath":0.94},{"cancer":18.6,"cere":12.5,"isch":10.5,"small":3.8,"high":3.8,"bleed":2.3,"stroke":9.7,"ami":4.2,"ctx":25.91,"target":2.64,"chemo":9.9,"bhsurg":16.5,"s15":17.6,"dsurg":640.5,"isurg":60.7,"ddis":15.5,"idis":0.93},{"cancer":15.76,"cere":12.82,"isch":10.79,"small":3.96,"high":2.99,"bleed":2.13,"ami":3.95,"ctx":30.48,"target":0.65,"chemo":8.63,"robot":2.51,"csurg":25.14,"bhsurg":6.92,"s15":36.53,"dsurg":270.3,"isurg":29.2,"clot":1.49,"hosp":5726.0,"icu":266.0,"ddis":12.54,"idis":0.78,"ideath":1.41},{"cancer":20.12,"cere":18.5,"isch":11.16,"small":2.5,"high":3.26,"bleed":2.96,"stroke":13.56,"ami":4.2,"ctx":30.87,"target":2.26,"chemo":12.86,"robot":1.36,"csurg":25.24,"bhsurg":11.6,"s15":51.94,"dsurg":302.0,"isurg":73.9,"clot":1.68,"hosp":12117.0,"icu":200.0,"ddis":33.34,"idis":0.51,"ddeath":11.75,"ideath":0.67},{"cancer":19.45,"cere":15.03,"isch":10.07,"small":5.8,"high":8.18,"bleed":3.04,"stroke":7.92,"ami":3.79,"ctx":31.55,"target":3.74,"chemo":13.58,"robot":4.91,"csurg":22.6,"bhsurg":9.88,"s15":51.58,"isurg":41.0,"clot":1.12,"hosp":6456.0,"icu":288.0,"ddis":9.86,"idis":1.31,"ddeath":23.8,"ideath":5.1},{"cancer":16.64,"cere":11.94,"isch":11.5,"small":3.53,"high":2.23,"bleed":1.77,"stroke":8.29,"ami":3.2,"target":0.87,"chemo":7.9,"robot":3.65,"csurg":25.5,"bhsurg":4.94,"s15":40.61,"dsurg":271.0,"isurg":44.4,"clot":2.98,"hosp":8167.0,"icu":318.0,"ddis":18.47,"idis":1.14,"ideath":1.37},{"cancer":27.59,"cere":23.3,"isch":14.42,"small":2.54,"high":4.07,"bleed":3.2,"stroke":16.1,"ami":5.4,"ctx":37.45,"target":1.77,"chemo":12.31,"robot":2.62,"csurg":18.58,"bhsurg":9.86,"s15":53.79,"dsurg":239.9,"isurg":64.0,"clot":3.2,"hosp":10559.0,"icu":134.0,"ddis":34.12,"idis":0.61,"ddeath":15.7,"ideath":0.85},{"cancer":23.53,"cere":18.05,"isch":9.79,"small":6.86,"high":3.7,"bleed":4.09,"stroke":17.93,"ami":7.83,"ctx":35.63,"target":1.02,"chemo":13.97,"robot":4.91,"csurg":36.06,"bhsurg":9.79,"s15":49.57,"dsurg":206.0,"isurg":31.2,"clot":2.81,"hosp":14235.0,"icu":265.0,"ddis":47.88,"idis":0.69,"ddeath":15.12,"ideath":1.17},{"cancer":24.36,"cere":16.85,"isch":11.67,"small":3.7,"bleed":2.41,"stroke":12.0,"ami":4.63,"ctx":33.76,"target":2.67,"chemo":17.14,"robot":2.12,"csurg":29.27,"bhsurg":9.18,"s15":57.46,"dsurg":322.7,"isurg":65.5,"clot":1.56,"hosp":10245.0,"icu":287.0,"ddis":42.76,"idis":0.68,"ddeath":12.67,"ideath":0.79}],"60":[{"cancer":30.27,"cere":29.3,"isch":10.49,"small":4.4,"high":5.6,"bleed":3.9,"stroke":19.43,"ami":4.56,"ctx":49.81,"target":1.74,"chemo":14.18,"robot":3.52,"csurg":41.0,"bhsurg":12.9,"s15":74.45,"dsurg":874.6,"isurg":62.2,"clot":2.31,"hosp":17285.0,"icu":269.0,"ddis":78.54,"idis":1.18,"ideath":1.1},{"cancer":33.42,"cere":28.76,"isch":20.08,"small":4.48,"bleed":4.22,"stroke":20.83,"ami":7.08,"ctx":56.9,"chemo":25.56,"robot":2.87,"csurg":39.3,"bhsurg":23.0,"s15":70.96,"dsurg":478.9,"isurg":64.6,"clot":3.34,"hosp":22165.0,"icu":258.0,"ddis":50.16,"idis":0.67,"ddeath":26.09,"ideath":1.01},{"cancer":30.83,"cere":27.51,"isch":14.51,"small":4.4,"high":5.0,"bleed":3.45,"stroke":20.14,"ami":5.33,"ctx":50.85,"target":1.43,"chemo":16.02,"robot":2.66,"csurg":42.86,"bhsurg":14.8,"s15":73.41,"dsurg":464.5,"isurg":55.1,"clot":2.29,"hosp":16010.0,"icu":271.0,"ddis":53.36,"idis":0.67,"ddeath":16.68,"ideath":1.08},{"cancer":38.26,"cere":33.18,"isch":16.7,"small":4.0,"high":5.63,"bleed":3.78,"stroke":19.24,"ami":6.17,"ctx":55.42,"target":2.39,"chemo":15.53,"robot":4.19,"csurg":39.93,"bhsurg":17.4,"s15":90.15,"dsurg":477.2,"isurg":80.1,"clot":2.77,"hosp":18829.0,"icu":245.0,"ddis":66.41,"idis":0.68,"ideath":1.03},{"cancer":29.81,"cere":26.07,"isch":19.07,"small":4.02,"high":4.85,"bleed":3.06,"stroke":15.85,"ami":5.39,"ctx":48.91,"target":3.09,"chemo":23.44,"robot":3.36,"csurg":38.51,"bhsurg":16.2,"s15":79.4,"dsurg":452.8,"isurg":68.5,"clot":2.35,"hosp":14350.0,"icu":178.0,"ddis":47.25,"idis":0.59,"ddeath":21.02,"ideath":0.65},{"cancer":32.88,"cere":28.59,"isch":17.9,"small":3.5,"high":2.56,"bleed":3.77,"stroke":18.89,"ami":5.25,"target":3.34,"chemo":24.37,"robot":2.99,"csurg":32.01,"bhsurg":12.03,"s15":52.74,"dsurg":358.4,"isurg":53.2,"clot":3.95,"hosp":15396.0,"icu":142.0,"ddis":72.87,"idis":0.76,"ideath":1.24},{"cancer":22.63,"small":3.14,"stroke":5.95,"ami":2.62,"ctx":37.04,"target":2.06,"chemo":1.52,"csurg":5.66,"bhsurg":7.81,"isurg":3.1,"clot":0.11,"ddis":135.05,"idis":1.31},{"cancer":24.12,"cere":16.26,"isch":11.49,"small":4.2,"high":1.7,"bleed":1.94,"stroke":10.88,"ami":3.62,"ctx":39.61,"target":2.17,"chemo":14.88,"robot":3.37,"csurg":30.4,"bhsurg":11.81,"s15":37.78,"dsurg":252.6,"clot":0.87,"ddis":17.92,"idis":0.87,"ideath":1.18},{"cancer":23.71,"cere":16.64,"isch":9.8,"small":3.04,"high":1.44,"bleed":1.88,"ami":4.08,"ctx":35.66,"target":2.75,"chemo":12.9,"robot":3.34,"csurg":37.0,"bhsurg":12.26,"s15":36.06,"dsurg":238.7,"isurg":32.1,"clot":1.48,"hosp":8104.0,"icu":348.0,"ddis":16.05,"idis":1.18,"ideath":1.5},{"cancer":30.17,"cere":15.9,"isch":13.17,"small":5.2,"bleed":2.24,"stroke":12.11,"ami":3.81,"ctx":42.71,"target":4.44,"chemo":17.28,"robot":7.81,"bhsurg":9.65,"s15":56.2,"hosp":9811.0,"ddis":25.1,"idis":1.04},{"cancer":26.62,"cere":12.47,"isch":11.3,"small":3.5,"high":2.6,"bleed":1.58,"stroke":8.28,"ami":3.27,"target":1.9,"chemo":9.91,"robot":7.27,"csurg":35.4,"bhsurg":14.44,"s15":32.0,"dsurg":273.6,"isurg":45.1,"hosp":6075.0,"icu":274.0,"ddis":17.3,"idis":1.36,"ideath":1.8},{"cancer":23.04,"cere":12.63,"isch":9.09,"small":3.82,"high":1.73,"bleed":1.8,"stroke":9.98,"ami":3.24,"target":3.17,"chemo":11.61,"robot":5.43,"csurg":34.87,"bhsurg":12.14,"s15":42.91,"dsurg":299.5,"isurg":35.4,"clot":0.99,"hosp":8426.0,"icu":310.0,"ddis":22.03,"idis":1.06,"ideath":1.17},{"cancer":24.56,"cere":12.48,"isch":9.4,"small":3.68,"high":1.6,"bleed":2.07,"stroke":11.17,"ami":3.87,"ctx":48.09,"target":3.44,"chemo":14.7,"csurg":31.91,"bhsurg":15.3,"s15":64.08,"dsurg":332.1,"isurg":41.0,"clot":1.32,"hosp":6265.0,"icu":214.0,"ddis":21.67,"idis":0.99,"ideath":1.24},{"cancer":25.5,"cere":14.4,"isch":11.7,"small":4.4,"high":5.0,"bleed":2.7,"stroke":12.1,"ami":4.6,"ctx":34.52,"target":4.72,"chemo":13.2,"bhsurg":18.8,"s15":18.8,"dsurg":655.9,"isurg":60.4,"ddis":21.3,"idis":0.97},{"cancer":21.66,"cere":15.76,"isch":12.12,"small":4.27,"high":3.81,"bleed":2.37,"ami":4.31,"ctx":40.87,"target":1.28,"chemo":10.86,"robot":4.84,"csurg":30.71,"bhsurg":8.02,"s15":37.86,"dsurg":274.2,"isurg":26.4,"clot":1.83,"hosp":6771.0,"icu":346.0,"ddis":17.5,"idis":0.82,"ideath":1.8},{"cancer":28.78,"cere":26.76,"isch":14.91,"small":3.25,"high":4.45,"bleed":3.98,"stroke":19.47,"ami":5.25,"ctx":42.07,"target":3.85,"chemo":17.2,"robot":3.82,"csurg":34.64,"bhsurg":13.4,"s15":58.05,"dsurg":340.0,"isurg":73.5,"clot":2.33,"hosp":16230.0,"icu":232.0,"ddis":50.79,"idis":0.55,"ddeath":17.95,"ideath":0.83},{"cancer":27.95,"cere":20.18,"isch":12.2,"small":6.9,"high":11.68,"bleed":3.7,"stroke":10.61,"ami":4.55,"ctx":44.74,"target":7.53,"chemo":19.1,"robot":8.36,"csurg":29.5,"bhsurg":12.84,"s15":60.98,"isurg":45.0,"clot":1.53,"hosp":8508.0,"icu":393.0,"ddis":14.59,"idis":1.49,"ddeath":35.3,"ideath":6.9},{"cancer":20.88,"cere":13.85,"isch":13.3,"small":3.75,"high":2.6,"bleed":1.79,"stroke":9.46,"ami":3.43,"target":1.63,"chemo":9.4,"robot":5.85,"csurg":28.6,"bhsurg":5.28,"s15":41.58,"dsurg":264.0,"isurg":38.1,"clot":3.65,"hosp":9467.0,"icu":384.0,"ddis":24.1,"idis":1.18,"ideath":1.61},{"cancer":39.73,"cere":33.7,"isch":19.58,"small":2.78,"high":5.73,"bleed":3.95,"stroke":22.53,"ami":6.89,"ctx":50.73,"target":2.67,"chemo":16.85,"robot":8.7,"csurg":23.37,"bhsurg":10.97,"s15":67.67,"dsurg":182.9,"isurg":67.3,"clot":4.34,"hosp":14573.0,"icu":159.0,"ddis":51.97,"idis":0.67,"ddeath":24.29,"ideath":1.06},{"cancer":34.54,"cere":27.52,"isch":13.45,"small":9.27,"high":5.51,"bleed":5.64,"stroke":26.97,"ami":10.88,"ctx":52.27,"target":1.84,"chemo":20.19,"robot":6.34,"csurg":51.91,"bhsurg":12.98,"s15":66.52,"dsurg":274.1,"isurg":33.2,"clot":4.12,"hosp":19976.0,"icu":338.0,"ddis":81.54,"idis":0.77,"ddeath":22.95,"ideath":1.38},{"cancer":34.08,"cere":21.24,"isch":14.71,"small":4.5,"bleed":2.85,"stroke":15.72,"ami":5.73,"ctx":45.01,"target":5.5,"chemo":23.99,"robot":4.68,"csurg":39.13,"bhsurg":11.45,"s15":68.3,"dsurg":390.5,"isurg":65.5,"clot":2.01,"hosp":13782.0,"icu":368.0,"ddis":63.48,"idis":0.72,"ddeath":17.9,"ideath":0.96}]},"건강할인남":{"40":[{"cancer":13.14,"cere":9.38,"isch":6.36,"small":2.27,"bleed":1.49,"stroke":6.77,"ami":2.43,"ctx":22.53,"target":0.75,"chemo":9.58,"robot":0.46,"csurg":14.82,"bhsurg":7.3,"s15":37.77,"dsurg":261.4,"isurg":44.1,"clot":1.03,"hosp":7614.0,"icu":121.0,"ddis":17.84,"idis":0.46,"ddeath":8.4,"ideath":0.42},{"cancer":12.85,"cere":10.89,"isch":6.33,"small":2.16,"high":0.98,"bleed":1.67,"stroke":8.04,"ami":2.46,"ctx":18.18,"target":0.28,"chemo":5.81,"robot":0.63,"csurg":17.86,"bhsurg":7.0,"s15":34.51,"dsurg":220.9,"isurg":40.6,"clot":0.91,"hosp":6290.0,"icu":141.0,"ddis":15.88,"idis":0.49,"ddeath":6.87,"ideath":0.53},{"cancer":14.0,"cere":12.01,"isch":7.1,"small":1.7,"high":2.1,"bleed":1.56,"stroke":7.02,"ami":2.73,"ctx":21.53,"target":0.51,"chemo":5.97,"robot":0.59,"csurg":13.84,"bhsurg":7.49,"s15":35.66,"dsurg":199.6,"isurg":50.0,"clot":1.02,"hosp":5633.0,"icu":103.0,"ddis":18.79,"idis":0.35,"ddeath":6.7,"ideath":0.47},{"cancer":14.01,"cere":10.53,"isch":8.09,"small":2.23,"high":2.31,"bleed":1.45,"stroke":6.43,"ami":2.49,"ctx":22.55,"target":0.52,"chemo":11.18,"robot":0.81,"csurg":18.05,"bhsurg":7.9,"s15":39.17,"dsurg":239.5,"isurg":48.9,"clot":0.88,"hosp":6144.0,"icu":95.0,"ddis":16.75,"idis":0.42,"ddeath":7.91,"ideath":0.4},{"cancer":12.34,"cere":10.32,"isch":7.19,"small":2.09,"high":1.16,"bleed":1.73,"stroke":7.77,"ami":2.5,"target":0.31,"chemo":8.03,"robot":0.49,"csurg":13.26,"bhsurg":6.09,"s15":25.73,"dsurg":179.8,"isurg":37.7,"clot":1.64,"hosp":5393.0,"icu":81.0,"ddis":23.47,"idis":0.42,"ddeath":7.77,"ideath":0.56},{"cancer":11.56,"cere":7.83,"isch":4.86,"small":2.32,"high":0.9,"bleed":1.01,"ami":2.1,"ctx":18.24,"target":0.65,"chemo":6.9,"robot":0.75,"csurg":20.7,"bhsurg":6.9,"s15":24.39,"dsurg":172.0,"isurg":26.8,"clot":0.68,"hosp":3584.0,"icu":136.0,"ddis":6.63,"idis":0.63},{"cancer":13.12,"cere":7.3,"isch":6.36,"small":3.0,"bleed":1.22,"stroke":5.66,"ami":2.07,"ctx":19.51,"target":2.29,"chemo":7.94,"robot":3.87,"bhsurg":2.44,"s15":31.0,"hosp":4754.0,"ddis":9.59,"idis":0.4},{"cancer":11.34,"cere":6.85,"isch":6.11,"small":2.4,"target":0.5,"chemo":4.69,"robot":1.22,"bhsurg":6.5,"s15":23.15,"dsurg":191.3,"isurg":38.4,"clot":1.78,"hosp":3853.0,"icu":118.0,"ddis":7.9,"idis":0.83,"ideath":1.1},{"cancer":11.55,"cere":6.95,"isch":5.15,"small":2.54,"high":0.9,"bleed":1.27,"stroke":5.62,"ami":2.25,"ctx":23.27,"target":2.42,"chemo":6.95,"csurg":14.94,"bhsurg":7.91,"s15":39.38,"dsurg":225.4,"isurg":34.6,"clot":0.65,"hosp":2987.0,"icu":90.0,"ddis":8.31,"idis":0.63,"ideath":0.67},{"cancer":11.3,"cere":10.29,"isch":6.13,"small":1.45,"high":1.79,"bleed":1.69,"stroke":7.5,"ami":2.36,"ctx":17.09,"target":0.71,"chemo":6.92,"robot":0.63,"csurg":14.12,"bhsurg":6.7,"s15":28.14,"dsurg":174.6,"isurg":50.4,"clot":0.9,"hosp":5615.0,"icu":124.0,"ddis":16.41,"idis":0.29,"ddeath":6.09,"ideath":0.42},{"cancer":11.9,"cere":9.08,"isch":5.82,"small":4.0,"high":4.84,"bleed":2.04,"stroke":4.98,"ami":2.18,"ctx":18.98,"target":1.27,"chemo":7.84,"robot":1.93,"csurg":15.9,"bhsurg":6.84,"s15":38.54,"isurg":37.0,"clot":0.66,"hosp":4453.0,"icu":171.0,"ddis":6.31,"idis":1.11,"ddeath":15.4,"ideath":3.1},{"cancer":11.07,"cere":8.6,"isch":8.26,"small":2.68,"high":1.59,"bleed":1.43,"stroke":6.36,"ami":2.23,"target":0.43,"chemo":5.7,"robot":1.45,"csurg":19.1,"bhsurg":4.01,"s15":32.61,"dsurg":228.0,"isurg":40.2,"clot":2.07,"hosp":5722.0,"icu":228.0,"ddis":12.19,"idis":0.87,"ideath":1.12},{"cancer":11.39,"cere":9.29,"isch":4.87,"small":3.4,"high":1.47,"bleed":1.95,"stroke":9.04,"ami":3.46,"ctx":18.06,"target":0.32,"chemo":6.1,"robot":2.67,"csurg":14.84,"bhsurg":5.8,"s15":28.08,"dsurg":128.3,"isurg":23.1,"clot":1.19,"hosp":7347.0,"icu":172.0,"ddis":22.32,"idis":0.45,"ddeath":7.95,"ideath":0.63},{"cancer":14.11,"cere":9.19,"isch":6.15,"small":2.4,"bleed":1.39,"stroke":6.56,"ami":2.43,"ctx":20.21,"target":0.83,"chemo":9.89,"robot":0.84,"csurg":18.69,"bhsurg":5.35,"s15":33.99,"dsurg":201.4,"isurg":45.3,"clot":0.83,"hosp":5729.0,"icu":171.0,"ddis":25.36,"idis":0.58,"ddeath":7.07,"ideath":0.58}]},"간편남":{"40":[{"cancer":16.94,"cere":13.77,"isch":8.1,"small":3.3,"high":3.48,"bleed":2.26,"stroke":9.75,"ami":3.81,"target":0.45,"chemo":9.45,"robot":2.5,"csurg":18.95,"bhsurg":8.54,"s15":42.68,"dsurg":533.2,"isurg":50.6,"clot":1.43,"hosp":7410.0,"icu":147.0,"ddis":50.4,"idis":0.92,"ddeath":15.58,"ideath":0.89},{"cancer":19.77,"cere":16.65,"isch":13.2,"small":4.07,"bleed":2.97,"stroke":12.45,"ami":5.31,"ctx":34.55,"target":0.79,"chemo":15.17,"robot":0.55,"csurg":24.72,"bhsurg":14.77,"s15":55.11,"dsurg":381.0,"isurg":55.2,"clot":2.08,"hosp":11128.0,"icu":181.0,"ddis":28.89,"idis":0.65,"ddeath":12.07,"ideath":0.66},{"cancer":17.62,"cere":13.6,"isch":9.4,"small":3.2,"bleed":2.44,"stroke":11.08,"ami":4.02,"ctx":24.94,"target":0.32,"chemo":8.73,"robot":0.7,"csurg":22.7,"bhsurg":9.4,"s15":46.82,"dsurg":307.1,"isurg":46.7,"clot":1.42,"hosp":9186.0,"icu":186.0,"ddis":25.76,"idis":0.61,"ddeath":9.04,"ideath":0.67},{"cancer":17.55,"cere":14.46,"isch":8.38,"small":2.2,"high":2.76,"bleed":2.08,"stroke":9.09,"ami":3.39,"ctx":26.53,"target":0.65,"chemo":7.38,"robot":0.91,"csurg":19.4,"bhsurg":8.82,"s15":50.38,"dsurg":268.9,"isurg":66.5,"clot":1.35,"hosp":9023.0,"icu":159.0,"ddis":28.79,"idis":0.51,"ddeath":8.71,"ideath":0.62},{"cancer":16.58,"cere":14.8,"isch":10.27,"small":2.91,"bleed":2.15,"stroke":9.26,"ami":3.66,"ctx":26.94,"target":0.61,"chemo":14.39,"robot":0.98,"csurg":21.78,"bhsurg":11.4,"s15":54.8,"dsurg":269.5,"isurg":56.8,"clot":1.39,"hosp":6523.0,"icu":111.0,"ddis":22.21,"idis":0.44,"ddeath":9.97,"ideath":0.42},{"cancer":15.46,"cere":15.02,"isch":10.44,"small":2.6,"high":1.58,"bleed":2.41,"stroke":10.55,"ami":3.53,"target":0.29,"chemo":9.83,"robot":0.59,"csurg":17.74,"bhsurg":8.45,"s15":38.18,"dsurg":260.3,"isurg":49.9,"clot":2.6,"hosp":7493.0,"icu":101.0,"ddis":36.97,"idis":0.59,"ddeath":9.54,"ideath":0.69},{"cancer":14.86,"small":3.27,"stroke":4.14,"ami":2.02,"ctx":25.43,"target":0.76,"chemo":1.09,"robot":2.24,"csurg":4.28},{"cancer":13.52,"cere":11.42,"isch":9.18,"small":4.01,"bleed":1.68,"stroke":7.25,"ami":2.86,"ctx":22.83,"target":0.69,"chemo":9.3,"robot":1.21,"csurg":22.05,"bhsurg":9.03,"s15":37.02,"dsurg":272.9,"clot":0.58,"ddis":9.8,"idis":0.71,"ideath":0.75},{"cancer":16.81,"cere":9.0,"isch":8.19,"small":4.0,"bleed":1.52,"stroke":6.85,"ami":2.54,"ctx":23.83,"target":2.9,"chemo":9.65,"robot":5.23,"bhsurg":3.5,"s15":43.3,"hosp":5833.0,"ddis":11.03,"idis":0.46},{"cancer":16.8,"cere":9.07,"isch":8.27,"small":3.5,"high":1.5,"bleed":1.42,"stroke":5.82,"ami":2.79,"target":0.71,"chemo":6.84,"robot":1.69,"csurg":25.56,"bhsurg":10.0,"s15":36.81,"dsurg":299.9,"isurg":57.4,"clot":2.42,"hosp":4420.0,"icu":174.0,"ddis":10.34,"ideath":0.97},{"cancer":14.04,"cere":11.41,"isch":8.03,"small":3.46,"high":1.24,"bleed":1.66,"stroke":7.44,"ami":2.88,"target":1.16,"chemo":7.6,"robot":2.66,"csurg":24.49,"bhsurg":10.5,"s15":42.35,"dsurg":314.0,"isurg":39.6,"clot":0.83,"hosp":6570.0,"icu":218.0,"ddis":12.91,"idis":1.06,"ideath":0.85},{"cancer":13.76,"cere":7.67,"isch":6.04,"small":3.08,"high":1.1,"bleed":1.42,"stroke":6.13,"ami":2.51,"ctx":27.38,"target":1.26,"chemo":8.18,"csurg":19.69,"bhsurg":9.96,"s15":46.84,"dsurg":290.0,"isurg":46.9,"clot":0.7,"hosp":3721.0,"icu":113.0,"ddis":10.46,"idis":0.73,"ideath":0.67},{"cancer":16.8,"cere":11.6,"isch":10.0,"small":4.1,"high":3.6,"bleed":2.3,"stroke":8.7,"ami":4.0,"ctx":23.74,"target":1.47,"chemo":9.0,"robot":1.27,"bhsurg":15.3,"s15":18.0,"dsurg":775.8,"isurg":61.7,"ddis":11.5,"idis":0.94},{"cancer":14.78,"cere":11.7,"isch":10.16,"small":4.51,"high":3.03,"bleed":2.22,"ami":3.72,"ctx":27.42,"target":0.49,"chemo":7.98,"robot":1.23,"csurg":25.14,"bhsurg":6.54,"s15":40.39,"dsurg":309.7,"isurg":32.5,"clot":1.37,"hosp":6856.0,"icu":281.0,"ddis":12.04,"idis":0.87,"ideath":1.79},{"cancer":13.9,"cere":12.15,"isch":7.7,"small":2.0,"high":2.43,"bleed":2.15,"stroke":9.09,"ami":3.03,"ctx":21.98,"target":0.97,"chemo":9.27,"robot":0.96,"csurg":20.2,"bhsurg":9.2,"s15":42.93,"dsurg":265.3,"isurg":66.9,"clot":1.16,"hosp":8511.0,"icu":170.0,"ddis":23.62,"idis":0.46,"ddeath":7.09,"ideath":0.55},{"cancer":15.74,"cere":12.12,"isch":9.16,"small":5.9,"high":6.71,"bleed":2.74,"stroke":6.6,"ami":3.4,"ctx":26.01,"target":2.53,"chemo":11.18,"robot":3.02,"csurg":20.1,"bhsurg":9.14,"s15":46.32,"isurg":38.0,"clot":0.91,"hosp":5596.0,"icu":256.0,"ddis":7.4,"idis":1.13,"ddeath":18.5,"ideath":3.9},{"cancer":15.11,"cere":13.22,"isch":12.35,"small":3.84,"high":2.21,"bleed":1.93,"stroke":8.15,"ami":3.29,"target":0.65,"chemo":7.3,"robot":2.09,"csurg":25.4,"bhsurg":4.85,"s15":45.61,"dsurg":308.0,"isurg":52.4,"clot":2.65,"hosp":8170.0,"icu":310.0,"ddis":14.68,"idis":1.2,"ideath":1.31},{"cancer":16.27,"cere":13.65,"isch":9.87,"small":1.84,"high":2.93,"bleed":2.61,"stroke":9.64,"ami":3.89,"ctx":28.54,"target":0.74,"chemo":8.67,"robot":0.8,"csurg":14.44,"bhsurg":9.28,"s15":44.96,"dsurg":259.0,"isurg":52.4,"clot":2.52,"hosp":6945.0,"icu":101.0,"ddeath":8.97,"ideath":0.67},{"cancer":16.98,"cere":11.46,"isch":6.03,"small":6.18,"high":2.53,"bleed":2.36,"stroke":9.15,"ami":4.59,"ctx":27.19,"target":2.17,"chemo":10.12,"robot":3.96,"csurg":24.78,"bhsurg":6.09,"s15":33.5,"dsurg":157.4,"isurg":35.3,"clot":1.5,"hosp":11951.0,"icu":210.0,"ddis":26.46,"idis":0.58,"ddeath":9.72,"ideath":0.8},{"cancer":18.08,"cere":13.9,"isch":10.1,"small":3.5,"bleed":2.18,"stroke":9.82,"ami":4.06,"ctx":25.64,"target":0.73,"chemo":12.95,"robot":0.79,"csurg":22.88,"bhsurg":7.78,"s15":44.38,"dsurg":291.2,"isurg":54.0,"clot":1.27,"hosp":7011.0,"icu":202.0,"idis":0.59,"ddeath":9.24,"ideath":0.86}]},"간편여":{"40":[{"cancer":12.98,"cere":14.3,"isch":5.53,"small":7.6,"high":1.92,"bleed":2.15,"stroke":7.38,"ami":2.23,"target":1.34,"chemo":9.15,"robot":2.46,"csurg":12.65,"bhsurg":5.1,"s15":36.66,"dsurg":498.8,"isurg":46.2,"clot":0.81,"hosp":8367.0,"icu":131.0,"ddis":41.63,"idis":0.79,"ddeath":8.32,"ideath":0.39},{"cancer":15.89,"cere":16.34,"isch":5.56,"small":8.76,"bleed":2.52,"stroke":8.52,"ami":1.49,"ctx":29.47,"target":1.5,"chemo":14.77,"robot":2.62,"csurg":17.54,"bhsurg":12.75,"s15":64.66,"dsurg":408.8,"isurg":61.0,"clot":0.96,"hosp":16494.0,"icu":221.0,"ddis":40.31,"idis":0.78,"ddeath":6.22,"ideath":0.32},{"cancer":12.42,"cere":13.4,"isch":4.2,"small":6.5,"bleed":2.7,"stroke":8.23,"ami":1.4,"ctx":22.8,"target":1.19,"chemo":7.94,"robot":2.44,"csurg":17.56,"bhsurg":6.8,"s15":48.75,"dsurg":318.7,"isurg":55.4,"clot":1.11,"hosp":12932.0,"icu":251.0,"ddis":36.17,"idis":0.77,"ddeath":4.46,"ideath":0.31},{"cancer":12.83,"cere":12.84,"isch":3.93,"small":5.5,"high":1.76,"bleed":1.73,"stroke":6.06,"ami":1.11,"ctx":20.73,"target":1.21,"chemo":7.03,"robot":2.52,"csurg":14.6,"bhsurg":6.52,"s15":50.89,"dsurg":300.4,"isurg":51.5,"clot":0.68,"hosp":10682.0,"icu":161.0,"ddis":24.26,"idis":0.39,"ddeath":4.24,"ideath":0.29},{"cancer":12.87,"cere":13.88,"isch":5.0,"small":8.43,"bleed":1.68,"stroke":5.64,"ami":1.49,"ctx":25.41,"target":1.98,"chemo":13.93,"robot":3.85,"csurg":23.46,"bhsurg":6.8,"s15":57.95,"dsurg":313.8,"isurg":56.7,"clot":0.77,"hosp":7652.0,"icu":132.0,"ddis":34.09,"idis":0.4,"ddeath":4.32,"ideath":0.21},{"cancer":11.44,"cere":12.72,"isch":4.81,"small":6.3,"high":1.58,"bleed":1.84,"stroke":6.45,"ami":1.23,"target":1.02,"chemo":8.32,"robot":1.9,"csurg":14.38,"bhsurg":5.3,"s15":50.51,"dsurg":283.1,"isurg":62.2,"clot":1.39,"hosp":9060.0,"icu":126.0,"ddis":33.62,"idis":0.73,"ddeath":4.64,"ideath":0.3},{"cancer":13.11,"small":6.48,"stroke":3.8,"ami":0.68,"ctx":22.18,"target":1.12,"chemo":0.97,"robot":3.54,"csurg":3.92},{"cancer":10.01,"cere":10.86,"isch":5.29,"small":10.07,"bleed":1.69,"stroke":5.64,"ami":0.97,"ctx":20.21,"target":1.13,"chemo":10.23,"robot":2.09,"csurg":17.4,"bhsurg":4.61,"s15":36.64,"dsurg":281.5,"clot":0.43,"ddis":8.43,"idis":0.68,"ideath":0.42},{"cancer":14.44,"cere":9.6,"isch":5.78,"small":7.9,"bleed":1.52,"stroke":5.3,"ami":0.79,"ctx":19.47,"target":3.63,"chemo":11.49,"robot":1.55,"bhsurg":2.03,"s15":47.2,"hosp":7803.0,"ddis":8.68,"idis":0.22},{"cancer":13.8,"cere":8.5,"isch":4.07,"small":7.5,"high":1.1,"bleed":1.38,"stroke":4.27,"ami":1.26,"target":1.09,"chemo":7.49,"robot":2.26,"csurg":20.52,"bhsurg":5.4,"s15":41.57,"dsurg":350.4,"isurg":55.9,"clot":1.74,"hosp":5922.0,"icu":120.0,"ddis":9.92,"ideath":0.52},{"cancer":11.19,"cere":10.48,"isch":3.36,"small":6.72,"high":0.95,"bleed":1.66,"stroke":5.7,"ami":1.0,"target":1.47,"chemo":7.38,"robot":3.06,"csurg":20.47,"bhsurg":6.55,"s15":46.99,"dsurg":359.1,"isurg":40.9,"clot":0.68,"hosp":8587.0,"icu":168.0,"ddis":10.66,"idis":1.08,"ideath":0.52},{"cancer":10.68,"cere":7.08,"isch":2.57,"small":6.85,"high":0.81,"bleed":1.38,"stroke":4.59,"ami":0.77,"ctx":22.97,"target":1.53,"chemo":7.84,"csurg":17.18,"bhsurg":5.62,"s15":41.13,"dsurg":284.7,"isurg":43.8,"clot":0.54,"hosp":4962.0,"icu":86.0,"ddis":8.5,"idis":0.68,"ideath":0.33},{"cancer":15.0,"cere":11.4,"isch":8.3,"small":8.9,"high":2.8,"bleed":2.0,"stroke":7.4,"ami":2.7,"ctx":25.88,"target":2.35,"chemo":9.9,"robot":2.64,"bhsurg":8.8,"s15":21.9,"dsurg":686.8,"isurg":68.9,"ddis":10.4,"idis":0.9},{"cancer":12.94,"cere":11.58,"isch":7.32,"small":7.77,"high":2.37,"bleed":1.88,"ami":1.37,"ctx":24.91,"target":0.66,"chemo":9.04,"robot":2.71,"csurg":26.5,"bhsurg":2.99,"s15":40.18,"dsurg":343.8,"isurg":31.3,"clot":0.96,"hosp":7908.0,"icu":185.0,"ddis":10.87,"idis":0.83,"ideath":1.22},{"cancer":10.71,"cere":10.28,"isch":3.39,"small":5.35,"high":1.49,"bleed":1.58,"stroke":5.33,"ami":0.88,"ctx":19.35,"target":2.08,"chemo":9.7,"robot":3.06,"csurg":14.74,"bhsurg":4.0,"s15":45.94,"dsurg":271.7,"isurg":43.4,"clot":0.57,"hosp":8967.0,"icu":160.0,"ddis":17.5,"idis":0.61,"ddeath":2.79,"ideath":0.22},{"cancer":12.08,"cere":8.58,"isch":5.39,"small":12.2,"high":4.22,"bleed":2.53,"stroke":4.83,"ami":1.49,"ctx":26.58,"target":3.75,"chemo":11.88,"robot":3.87,"csurg":22.2,"bhsurg":6.43,"s15":46.59,"isurg":43.0,"clot":0.51,"hosp":6933.0,"icu":144.0,"ddis":8.58,"idis":0.81,"ddeath":15.5,"ideath":3.9},{"cancer":13.61,"cere":13.4,"isch":5.11,"small":6.93,"high":2.02,"bleed":1.96,"stroke":6.73,"ami":1.17,"target":0.96,"chemo":8.2,"robot":3.92,"csurg":23.7,"bhsurg":3.53,"s15":46.76,"dsurg":322.0,"isurg":55.1,"clot":2.29,"hosp":11370.0,"icu":273.0,"ddis":11.84,"idis":1.45,"ideath":0.76},{"cancer":11.07,"cere":10.76,"isch":3.83,"small":5.95,"high":2.15,"bleed":2.43,"stroke":5.32,"ami":1.03,"ctx":23.28,"target":1.69,"chemo":9.32,"robot":2.83,"csurg":13.48,"bhsurg":8.15,"s15":52.09,"dsurg":331.5,"isurg":55.0,"clot":1.19,"hosp":10191.0,"icu":165.0,"ddeath":4.14,"ideath":0.32},{"cancer":10.19,"cere":10.69,"isch":2.59,"small":8.97,"high":1.68,"bleed":2.08,"stroke":5.7,"ami":1.73,"ctx":17.57,"target":2.08,"chemo":7.51,"robot":3.2,"csurg":14.28,"bhsurg":5.44,"s15":41.57,"dsurg":207.2,"isurg":29.3,"clot":0.58,"hosp":13358.0,"icu":264.0,"ddis":53.84,"idis":0.34,"ddeath":4.92,"ideath":0.34},{"cancer":14.06,"cere":12.7,"isch":4.9,"small":8.2,"bleed":1.72,"stroke":5.94,"ami":1.24,"ctx":21.45,"target":1.02,"chemo":11.74,"robot":2.57,"csurg":16.36,"bhsurg":4.71,"s15":44.51,"dsurg":294.3,"isurg":55.5,"clot":0.5,"hosp":8006.0,"icu":251.0,"idis":0.43,"ddeath":4.84,"ideath":0.33}]},"표준여":{"40":[{"cancer":12.27,"cere":14.02,"isch":4.77,"small":7.9,"high":2.1,"bleed":2.09,"stroke":7.17,"ami":1.95,"ctx":21.66,"target":1.18,"chemo":8.84,"robot":2.38,"csurg":17.72,"bhsurg":5.3,"s15":43.91,"dsurg":574.6,"isurg":56.9,"clot":0.81,"hosp":9013.0,"icu":170.0,"ddis":29.34,"idis":0.79,"ddeath":5.51,"ideath":0.44},{"cancer":13.57,"cere":12.96,"isch":4.52,"small":7.35,"bleed":1.92,"stroke":6.61,"ami":1.19,"ctx":25.15,"target":1.7,"chemo":13.56,"robot":2.44,"csurg":15.74,"bhsurg":12.4,"s15":56.06,"dsurg":352.5,"isurg":62.2,"clot":0.94,"hosp":15047.0,"icu":209.0,"ddis":31.87,"idis":0.73,"ddeath":6.45,"ideath":0.33},{"cancer":12.95,"cere":12.53,"isch":3.73,"small":6.72,"high":1.2,"bleed":2.26,"stroke":7.05,"ami":1.11,"ctx":25.26,"target":1.36,"chemo":8.35,"robot":2.96,"csurg":16.56,"bhsurg":6.58,"s15":51.26,"dsurg":316.3,"isurg":72.4,"clot":0.87,"hosp":13037.0,"icu":242.0,"ddis":31.3,"idis":0.8,"ddeath":4.52,"ideath":0.33},{"cancer":14.74,"cere":14.7,"isch":4.35,"small":6.4,"high":2.01,"bleed":1.97,"stroke":6.88,"ami":1.2,"ctx":23.78,"target":1.35,"chemo":8.18,"robot":2.67,"csurg":16.34,"bhsurg":7.42,"s15":59.67,"dsurg":352.2,"isurg":60.1,"clot":0.76,"hosp":12405.0,"icu":188.0,"ddis":23.14,"idis":0.45,"ddeath":4.66,"ideath":0.34},{"cancer":12.01,"cere":12.3,"isch":4.92,"small":7.36,"high":1.78,"bleed":1.53,"stroke":5.32,"ami":1.38,"ctx":20.36,"target":1.77,"chemo":12.33,"robot":3.32,"csurg":19.19,"bhsurg":6.2,"s15":59.18,"dsurg":358.4,"isurg":61.3,"clot":0.67,"hosp":9411.0,"icu":143.0,"ddis":33.72,"idis":0.47,"ddeath":4.46,"ideath":0.27},{"cancer":12.91,"cere":11.97,"isch":4.6,"small":6.4,"high":1.45,"bleed":1.73,"stroke":5.96,"ami":1.08,"target":1.03,"chemo":9.51,"robot":1.93,"csurg":13.16,"bhsurg":6.02,"s15":50.2,"dsurg":273.6,"isurg":72.5,"clot":1.11,"hosp":9630.0,"icu":128.0,"ddis":26.85,"idis":0.67,"ddeath":5.33,"ideath":0.36},{"cancer":11.31,"small":5.53,"stroke":3.55,"ami":0.68,"ctx":19.29,"target":0.98,"chemo":0.86,"csurg":3.38,"bhsurg":3.83,"isurg":3.4,"clot":0.01,"ddis":31.25,"idis":1.08},{"cancer":9.18,"cere":10.05,"isch":4.83,"small":8.9,"high":0.84,"bleed":1.52,"stroke":5.18,"ami":0.89,"ctx":18.53,"target":0.98,"chemo":9.21,"robot":1.72,"csurg":14.81,"bhsurg":4.26,"s15":33.75,"dsurg":242.4,"clot":0.39,"ddis":7.09,"idis":0.69,"ideath":0.42},{"cancer":10.98,"cere":10.18,"isch":3.72,"small":6.42,"high":0.81,"bleed":1.46,"ami":1.14,"ctx":19.4,"target":0.93,"chemo":7.8,"robot":1.67,"csurg":21.2,"bhsurg":4.33,"s15":32.85,"dsurg":240.0,"isurg":34.1,"clot":0.6,"hosp":7098.0,"icu":143.0,"ddis":7.41,"idis":0.79,"ideath":0.51},{"cancer":13.89,"cere":9.8,"isch":5.68,"small":7.6,"bleed":1.57,"stroke":5.45,"ami":0.78,"ctx":19.0,"target":3.48,"chemo":11.28,"robot":1.43,"bhsurg":1.87,"s15":41.5,"hosp":7942.0,"ddis":8.95,"idis":0.23},{"cancer":10.96,"cere":7.56,"isch":3.65,"small":6.3,"high":1.3,"bleed":1.23,"stroke":3.83,"ami":1.18,"target":0.9,"chemo":6.01,"robot":1.77,"csurg":16.66,"bhsurg":5.61,"s15":27.9,"dsurg":273.8,"isurg":52.0,"hosp":5292.0,"icu":109.0,"ddis":7.4,"idis":1.01,"ideath":0.6},{"cancer":10.63,"cere":8.7,"isch":2.97,"small":6.51,"high":0.9,"bleed":1.45,"stroke":5.07,"ami":0.85,"target":1.45,"chemo":7.07,"robot":2.64,"csurg":18.08,"bhsurg":5.53,"s15":40.5,"dsurg":299.1,"isurg":37.4,"clot":0.62,"hosp":7425.0,"icu":144.0,"ddis":9.33,"idis":0.95,"ideath":0.52},{"cancer":10.58,"cere":7.5,"isch":2.83,"small":6.88,"high":0.8,"bleed":1.46,"stroke":4.86,"ami":0.85,"ctx":22.83,"target":1.56,"chemo":7.79,"csurg":14.96,"bhsurg":4.91,"s15":40.98,"dsurg":259.6,"isurg":39.9,"clot":0.59,"hosp":5350.0,"icu":93.0,"ddis":8.26,"idis":0.69,"ideath":0.35},{"cancer":12.2,"cere":10.4,"isch":7.4,"small":7.1,"high":2.2,"bleed":1.9,"stroke":7.0,"ami":2.5,"ctx":20.7,"target":2.28,"chemo":8.1,"bhsurg":8.3,"s15":18.4,"dsurg":560.6,"isurg":64.5,"ddis":9.4,"idis":0.81},{"cancer":10.16,"cere":10.11,"isch":6.14,"small":6.43,"high":1.82,"bleed":1.57,"ami":1.13,"ctx":20.63,"target":0.57,"chemo":7.7,"robot":2.45,"csurg":20.65,"bhsurg":2.77,"s15":34.39,"dsurg":278.2,"isurg":28.3,"clot":0.82,"hosp":6220.0,"icu":161.0,"ddis":8.04,"idis":0.67,"ideath":0.55},{"cancer":12.03,"cere":11.85,"isch":3.62,"small":5.55,"high":1.63,"bleed":1.82,"stroke":6.11,"ami":0.92,"ctx":19.83,"target":2.19,"chemo":9.96,"robot":2.87,"csurg":13.88,"bhsurg":3.9,"s15":44.21,"dsurg":258.4,"isurg":45.8,"clot":0.65,"hosp":10325.0,"icu":176.0,"ddis":18.04,"idis":0.61,"ddeath":3.56,"ideath":0.25},{"cancer":10.2,"cere":7.74,"isch":4.68,"small":9.9,"high":3.52,"bleed":2.32,"stroke":4.39,"ami":1.3,"ctx":22.36,"target":2.89,"chemo":9.9,"robot":3.05,"csurg":18.9,"bhsurg":5.67,"s15":40.72,"isurg":43.0,"clot":0.46,"hosp":6982.0,"icu":142.0,"ddis":7.63,"idis":0.8,"ddeath":14.8,"ideath":4.4},{"cancer":11.53,"cere":10.11,"isch":3.52,"small":5.92,"high":1.68,"bleed":1.72,"stroke":6.0,"ami":0.96,"target":0.84,"chemo":7.1,"robot":2.8,"csurg":19.5,"bhsurg":3.27,"s15":38.28,"dsurg":272.0,"isurg":49.0,"clot":2.06,"hosp":9548.0,"icu":236.0,"ddis":10.21,"idis":1.26,"ideath":0.73},{"cancer":15.06,"cere":14.65,"isch":4.68,"small":7.76,"high":2.21,"bleed":2.35,"stroke":7.18,"ami":1.23,"ctx":22.35,"target":1.65,"chemo":9.95,"robot":2.94,"csurg":13.57,"bhsurg":7.99,"s15":45.86,"dsurg":275.8,"isurg":59.4,"clot":1.05,"hosp":10293.0,"icu":168.0,"ddis":28.77,"idis":0.62,"ddeath":5.01,"ideath":0.32},{"cancer":9.93,"cere":9.71,"isch":3.18,"small":8.51,"high":1.78,"bleed":2.33,"stroke":6.46,"ami":2.28,"ctx":16.34,"target":0.71,"chemo":7.39,"robot":3.32,"csurg":16.43,"bhsurg":6.69,"s15":40.58,"dsurg":180.4,"isurg":24.8,"clot":0.7,"hosp":10858.0,"icu":300.0,"ddis":49.01,"idis":0.39,"ddeath":5.46,"ideath":0.45},{"cancer":14.06,"cere":12.08,"isch":4.42,"small":8.3,"bleed":1.69,"stroke":5.9,"ami":1.12,"ctx":23.06,"target":1.51,"chemo":12.37,"robot":1.78,"csurg":17.2,"bhsurg":4.87,"s15":48.55,"dsurg":292.5,"isurg":58.9,"clot":0.49,"hosp":8931.0,"icu":277.0,"ddis":29.89,"idis":0.44,"ddeath":4.82,"ideath":0.3}]},"건강할인여":{"40":[{"cancer":9.62,"cere":7.61,"isch":2.55,"small":4.91,"bleed":1.04,"stroke":3.73,"ami":0.66,"ctx":17.69,"target":1.16,"chemo":9.27,"robot":1.69,"csurg":10.56,"bhsurg":6.8,"s15":43.01,"dsurg":271.0,"isurg":47.5,"clot":0.51,"hosp":9583.0,"icu":121.0,"ddis":24.24,"idis":0.55,"ddeath":2.81,"ideath":0.12},{"cancer":9.4,"cere":8.99,"isch":3.08,"small":4.84,"high":0.82,"bleed":1.52,"stroke":4.82,"ami":0.91,"ctx":15.72,"target":1.03,"chemo":5.95,"robot":2.24,"csurg":11.42,"bhsurg":4.84,"s15":37.61,"dsurg":234.3,"isurg":47.9,"clot":0.58,"hosp":8978.0,"icu":171.0,"ddis":22.38,"idis":0.54,"ddeath":2.91,"ideath":0.21},{"cancer":9.09,"cere":9.91,"isch":2.88,"small":3.9,"high":1.2,"bleed":1.22,"stroke":4.31,"ami":0.75,"ctx":14.83,"target":0.9,"chemo":5.19,"robot":1.73,"csurg":9.65,"bhsurg":5.35,"s15":37.95,"dsurg":234.8,"isurg":38.4,"clot":0.47,"hosp":7866.0,"icu":118.0,"ddis":14.39,"idis":0.3,"ddeath":2.88,"ideath":0.2},{"cancer":10.63,"cere":9.48,"isch":3.64,"small":6.51,"high":1.52,"bleed":1.11,"stroke":3.83,"ami":0.99,"ctx":17.81,"target":1.65,"chemo":10.83,"robot":3.13,"csurg":16.73,"bhsurg":4.5,"s15":41.31,"dsurg":274.3,"isurg":48.0,"clot":0.46,"hosp":7088.0,"icu":110.0,"ddis":25.08,"idis":0.38,"ddeath":3.4,"ideath":0.22},{"cancer":8.96,"cere":8.64,"isch":3.71,"small":4.74,"high":1.03,"bleed":1.21,"stroke":4.22,"ami":0.89,"target":0.69,"chemo":6.3,"robot":1.4,"csurg":9.22,"bhsurg":4.46,"s15":36.3,"dsurg":203.9,"isurg":48.4,"clot":0.81,"hosp":7134.0,"icu":98.0,"ddis":18.48,"idis":0.45,"ddeath":3.44,"ideath":0.23},{"cancer":8.79,"cere":6.83,"isch":2.41,"small":4.91,"high":0.65,"bleed":0.92,"ami":0.75,"ctx":16.85,"target":0.66,"chemo":6.2,"robot":1.26,"csurg":18.0,"bhsurg":3.15,"s15":24.03,"dsurg":175.0,"isurg":26.5,"clot":0.4,"hosp":4449.0,"icu":90.0,"ddis":5.16,"idis":0.5},{"cancer":10.93,"cere":7.8,"isch":4.44,"small":6.0,"bleed":1.22,"stroke":4.32,"ami":0.63,"ctx":15.53,"target":2.8,"chemo":9.26,"robot":1.05,"bhsurg":1.49,"s15":32.7,"hosp":6741.0,"ddis":7.26,"idis":0.19},{"cancer":8.76,"cere":6.38,"isch":2.91,"small":5.0,"target":0.75,"chemo":4.82,"robot":1.25,"bhsurg":3.52,"s15":25.84,"dsurg":221.1,"isurg":41.4,"clot":1.24,"hosp":5453.0,"icu":89.0,"ddis":6.4,"idis":0.82,"ideath":0.6},{"cancer":9.02,"cere":6.4,"isch":2.29,"small":5.83,"high":0.67,"bleed":1.24,"stroke":4.15,"ami":0.71,"ctx":19.58,"target":2.69,"chemo":6.68,"csurg":11.92,"bhsurg":4.26,"s15":35.44,"dsurg":224.9,"isurg":34.2,"clot":0.5,"hosp":4672.0,"icu":80.0,"ddis":6.9,"idis":0.6,"ideath":0.32},{"cancer":8.75,"cere":8.42,"isch":3.05,"small":4.1,"high":1.13,"bleed":1.22,"stroke":4.25,"ami":0.79,"ctx":15.41,"target":1.64,"chemo":7.61,"robot":2.1,"csurg":9.74,"bhsurg":3.0,"s15":33.83,"dsurg":200.7,"isurg":31.4,"clot":0.44,"hosp":7253.0,"icu":133.0,"ddis":11.92,"idis":0.4,"ddeath":2.54,"ideath":0.17},{"cancer":7.66,"cere":6.26,"isch":3.27,"small":7.1,"high":2.68,"bleed":1.9,"stroke":3.6,"ami":0.99,"ctx":16.1,"target":1.82,"chemo":7.17,"robot":2.68,"csurg":17.1,"bhsurg":4.92,"s15":35.19,"isurg":43.0,"clot":0.37,"hosp":5883.0,"icu":114.0,"ddis":6.59,"idis":0.79,"ddeath":13.2,"ideath":3.2},{"cancer":9.41,"cere":8.68,"isch":3.01,"small":4.73,"high":1.4,"bleed":1.44,"stroke":5.24,"ami":0.76,"target":0.64,"chemo":6.1,"robot":2.23,"csurg":16.2,"bhsurg":2.98,"s15":33.18,"dsurg":239.0,"isurg":42.3,"clot":1.73,"hosp":8203.0,"icu":208.0,"ddis":8.55,"idis":1.05,"ideath":0.7},{"cancer":6.88,"cere":7.34,"isch":2.2,"small":6.1,"high":1.05,"bleed":1.5,"stroke":4.88,"ami":1.28,"ctx":11.58,"target":0.69,"chemo":5.2,"robot":2.72,"csurg":10.71,"bhsurg":5.86,"s15":29.91,"dsurg":141.2,"isurg":18.8,"clot":0.44,"hosp":7265.0,"icu":228.0,"ddis":33.21,"idis":0.27,"ddeath":3.65,"ideath":0.26},{"cancer":10.66,"cere":8.29,"isch":2.87,"small":6.1,"bleed":1.11,"stroke":3.95,"ami":0.72,"ctx":17.41,"target":1.06,"chemo":9.31,"robot":1.48,"csurg":14.17,"bhsurg":3.05,"s15":34.33,"dsurg":208.0,"isurg":38.8,"clot":0.33,"hosp":5553.0,"icu":172.0,"ddis":24.2,"idis":0.36,"ddeath":3.48,"ideath":0.26}]}},"CAT":[["cancer","암 진단비(유사암 제외)",3000],["cere","뇌혈관질환 진단비",1000],["isch","허혈성심장질환 진단비",1000],["small","유사암 진단비",1000],["high","고액암 진단비",1000],["bleed","뇌출혈 진단비",1000],["stroke","뇌졸중 진단비",1000],["ami","급성심근경색 진단비",1000],["ctx","암 주요치료비(10년)",1000],["target","표적항암약물 치료비",1000],["chemo","항암방사선약물 치료비",300],["robot","다빈치로봇 암수술비",1000],["csurg","암 수술비",300],["bhsurg","뇌혈관·허혈성심장 수술비",500],["s15","질병·상해 1~5종 수술비(5종 기준)",300],["dsurg","질병 수술비",10],["isurg","상해 수술비",10],["clot","혈전용해 치료비",200],["hosp","질병·상해 입원일당",1],["icu","중환자실 입원일당",2],["ddis","질병 후유장해(3~100%)",1000],["idis","상해 후유장해(3~100%)",1000],["ddeath","질병 사망",1000],["ideath","상해 사망",1000]]};
+const PCAT = Object.fromEntries(PU.CAT.map(([k, l, d]) => [k, { l, d }]));
+// 고객이 직접 고를 수 있는 핵심 담보 (암·뇌·심장 진단비, 수술비, 치료비, 간병인)
+const CORE = [
+  ['진단비', ['cancer', 'cere', 'isch']],
+  ['수술비', ['csurg', 'bhsurg', 's15']],
+  ['치료비', ['ctx', 'target', 'chemo', 'clot']],
+  ['간병인', ['care']],
+];
+PCAT.s15.d = CONFIG.std.surg15;  // 팀 기본: 1~5종 수술비 5종 기준 500만원
+PCAT.care = { l: '간병인 사용일당', d: 10, unit: '만원/일', noPrem: true };
+function q(arr, p) { const s = [...arr].sort((a, b) => a - b), i = (s.length - 1) * p, f = Math.floor(i), c = Math.min(f + 1, s.length - 1); return s[f] + (s[c] - s[f]) * (i - f); }
+function gapAt(g, base, items) {
+  const rows = PU.UNIT[g][base]; if (!rows) return null;
+  const med = {}; items.forEach(({ k }) => { const v = rows.map((r) => r[k]).filter((x) => x != null); med[k] = v.length ? q(v, 0.5) : 0; });
+  const sums = rows.map((r) => items.reduce((a, { k, amt }) => a + (r[k] ?? med[k]) * amt, 0));
+  return [q(sums, 0.25), q(sums, 0.5), q(sums, 0.75)];
+}
+const stdTot = (a) => lerpRow(PREM_STD_M, a)[1];
+const ownTot = (t, sx, a) => t === '표준' && sx === '남' ? stdTot(a) : lerpRow(PREM_RATIO[t][sx], a)[1] * stdTot(a);
+function gapRange(t, sx, age, items) {
+  if (!items.length) return { lo: 0, mid: 0, hi: 0, measured: true };
+  if (age < 20 || age > 70) return null;
+  let v;
+  if (t === '표준' && sx === '남') {
+    const B = [20, 30, 40, 50, 60];
+    if (age >= 60) v = gapAt('표준남', 60, items).map((x) => x * stdTot(age) / stdTot(60));
+    else { const b0 = B.filter((b) => b <= age).pop(), b1 = B.find((b) => b > age), g0 = gapAt('표준남', b0, items), g1 = gapAt('표준남', b1, items), w = (age - b0) / (b1 - b0);
+      // 기준 나이 사이: 두 기준 나이 값을 전체 보험료 곡선 비율로 보정해 섞음
+      v = g0.map((x, i) => (1 - w) * x * stdTot(age) / stdTot(b0) + w * g1[i] * stdTot(age) / stdTot(b1)); }
+  } else v = gapAt(t + sx, 40, items).map((x) => x * ownTot(t, sx, age) / ownTot(t, sx, 40));
+  const m = (x) => x / 10000, r = (x) => x < 10 ? Math.round(x * 10) / 10 : Math.round(x);
+  return { lo: r(m(v[0])), mid: r(m(v[1])), hi: r(m(v[2])), measured: (t === '표준' && sx === '남') || (age >= 40 && age <= 50) };
+}
+// 필수 보장 부족분 → 표준보장까지 채우는 기본 플랜
+function basePlan() {
+  const v = (n) => state.values[n] || 0, S = CONFIG.std, items = [], notes = [];
+  const ess = essentials(v), by = Object.fromEntries(ess.map((r) => [r.name, r]));
+  if (by.암.verdict !== '있음') items.push({ k: 'cancer', amt: Math.max(0, S.cancer - v('일반암진단')), why: `지금 ${v('일반암진단') ? fmt(v('일반암진단')) + '원' : '0원'} → 표준보장 ${fmt(S.cancer)}원` });
+  if (by.뇌.verdict !== '있음') items.push({ k: 'cere', amt: Math.max(0, S.cere - v('뇌혈관질환진단')), why: `지금 ${v('뇌혈관질환진단') ? fmt(v('뇌혈관질환진단')) + '원' : '0원'} → 표준보장 ${fmt(S.cere)}원` });
+  if (by.심장.verdict !== '있음') items.push({ k: 'isch', amt: Math.max(0, S.heart - v('허혈성심장질환진단')), why: `지금 ${v('허혈성심장질환진단') ? fmt(v('허혈성심장질환진단')) + '원' : '0원'} → 표준보장 ${fmt(S.heart)}원` });
+  const s15 = v('질병1-5종수술');
+  if (s15 < S.surg15) items.push({ k: 's15', amt: S.surg15 - s15, why: `지금 ${s15 ? fmt(s15) + '원' : '0원'} → 표준보장 5종 기준 ${fmt(S.surg15)}원` });
+  if (by.실손.verdict !== '있음') notes.push('실손은 따로 가입하는 상품이라 보험료는 상담으로 안내해 드려요.');
+  if (by.간병인.verdict !== '있음') notes.push('간병인 보장이 없으면 "준비하고 싶은 보장 체크"에서 넣어 볼 수 있어요(보험료는 상담 안내).');
+  return { items: items.filter((x) => x.amt > 0), notes };
+}
+const fmtMan = (x) => `${x}만원`;
+let H = null; // 건강 체크 결과 { sex, age, prem, a, h }
+function planHtml() {
+  const tabs = `<div class="filter" role="tablist"><button type="button" data-mode="gap" aria-pressed="${state.mode === 'gap'}">표준보장으로 채우기</button><button type="button" data-mode="self" aria-pressed="${state.mode === 'self'}">준비하고 싶은 보장 체크</button></div>`;
+  if (state.mode === 'gap') {
+    return tabs + `<p class="std" style="margin:10px 0 0">표준보장까지 더 필요한 금액을 넣어 뒀어요. 지금 가입 금액에 이만큼을 더하는 거예요. 금액을 바꾸거나 뺄 수 있어요.</p><div class="plan">${state.gap.map((it, i) => `<div class="pi"><div class="pl"><b>${esc(PCAT[it.k].l)}</b><span class="why">${esc(it.why)}</span></div>
+      <span class="amt"><input inputmode="numeric" data-g="${i}" value="${it.amt.toLocaleString()}" aria-label="${esc(PCAT[it.k].l)} 가입금액(만원)"><small>만원</small></span>
+      <button type="button" class="x" data-gx="${i}" aria-label="빼기">×</button></div>`).join('') || '<p class="std">표준보장보다 모자란 보장이 없어요. "준비하고 싶은 보장 체크"에서 더 준비하고 싶은 보장을 골라 보세요.</p>'}</div>`;
+  }
+  return tabs + `<p class="std" style="margin:10px 0 0">준비하고 싶은 보장을 체크하고 금액을 정해 보세요.</p>${CORE.map(([g, ks]) => `<p class="qh">${g}</p><div class="plan">${ks.map((k) => { const it = state.self[k]; return `<div class="pi"><label class="pl ck"><input type="checkbox" data-sk="${k}" ${it.on ? 'checked' : ''}><b>${esc(PCAT[k].l)}</b></label>
+      <span class="amt"><input inputmode="numeric" data-sa="${k}" value="${it.amt.toLocaleString()}" ${it.on ? '' : 'disabled'} aria-label="${esc(PCAT[k].l)} 가입금액"><small>${PCAT[k].unit || '만원'}</small></span><span></span></div>`; }).join('')}</div>`).join('')}`;
+}
+function curItems() {
+  return state.mode === 'gap' ? state.gap.filter((x) => x.amt > 0) : Object.entries(state.self).filter(([, x]) => x.on && x.amt > 0).map(([k, x]) => ({ k, amt: x.amt }));
+}
+function renderPlan() {
+  const { sex, age, h } = H, all = curItems(), items = all.filter((x) => !PCAT[x.k].noPrem);
+  $('planBox').innerHTML = planHtml();
+  const pr = gapRange(h.type, sex, age, items);
+  const care = all.some((x) => x.k === 'care');
+  $('planSum').innerHTML = !items.length ? '' : pr ? `<p class="big">${h.type} 기준 더 내게 될 월 보험료 <b>약 ${fmtMan(pr.lo)}~${fmtMan(pr.hi)}</b></p><p class="std" style="margin:0">고른 담보만 새로 넣었을 때 보험사별 보험료의 가운데 절반 범위예요. 가운데값은 약 ${fmtMan(pr.mid)}이에요.</p>` : '<p class="std">이 나이는 보험료 자료가 없어서 상담으로 안내해 드려요.</p>';
+  $('planTypes').innerHTML = items.length && pr ? TYPES.map(([t, d]) => { const r = gapRange(t, sex, age, items); return `<div class="${t === h.type ? 'on' : ''}"><b>${t}</b>${r ? `<span class="pr">약 ${fmtMan(r.lo)}~${fmtMan(r.hi)}</span>` : ''}${d}</div>`; }).join('') : '';
+  const notes = [...(state.mode === 'gap' ? state.planNotes : []), ...(care ? ['간병인 일당은 보험료 자료가 없어 금액에 넣지 않았어요. 상담으로 안내해 드려요.'] : [])];
+  $('planNote').textContent = `${notes.join(' ')} 20년 납입·100세 만기 기준이에요.${pr && items.length && !pr.measured ? ' 이 나이·성별은 40~50세 자료로 추정한 값이라 실제와 차이가 더 클 수 있어요.' : ''} 보험사 이름은 보여 드리지 않아요.`;
+  const B = $('planBox'), num = (el) => parseInt(el.value.replace(/[^0-9]/g, ''), 10) || 0;
+  B.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { state.mode = b.dataset.mode; renderPlan(); }));
+  B.querySelectorAll('input[data-g]').forEach((inp) => inp.addEventListener('change', () => { const i = +inp.dataset.g, n = num(inp); if (n) state.gap[i].amt = n; else state.gap.splice(i, 1); renderPlan(); }));
+  B.querySelectorAll('button[data-gx]').forEach((b) => b.addEventListener('click', () => { state.gap.splice(+b.dataset.gx, 1); renderPlan(); }));
+  B.querySelectorAll('input[data-sk]').forEach((c) => c.addEventListener('change', () => { state.self[c.dataset.sk].on = c.checked; renderPlan(); }));
+  B.querySelectorAll('input[data-sa]').forEach((inp) => inp.addEventListener('change', () => { state.self[inp.dataset.sa].amt = num(inp); renderPlan(); }));
+  renderMsg(pr, all, items);
+}
+function renderMsg(pr, all, items) {
+  const { sex, age, prem, a, h } = H, ess = essentials((n) => state.values[n] || 0);
+  const LAB = { med: '꾸준히 먹는 약', visit: '병원 다니는 중', op: '5년 내 입원·수술', ten: '5년 내 10대 질병', soon: '3개월 내 입원·수술·추가검사 소견' };
+  const msg = [`[보장 점검 결과] ${CONFIG.agent}님께`, '', `${sex}성 · 만 ${age}세${prem ? ` · 지금 월 보험료 ${prem.toLocaleString()}원` : ''}`, '',
+    '필수 보장', ...ess.map((r) => { const T = { 암: CONFIG.std.cancer, 뇌: CONFIG.std.cere, 심장: CONFIG.std.heart }[r.name], nar = r.verdict === '보완' ? { 뇌: '뇌졸중·뇌출혈 ', 심장: '급성심근경색 ' }[r.name] || '' : ''; return `- ${r.name}: ${r.verdict}${r.amt ? ` (지금 ${nar}${fmt(r.amt)}원${T ? ` / 표준보장 ${{ 암: '일반암', 뇌: '뇌혈관', 심장: '허혈성' }[r.name]} ${fmt(T)}원` : ''})` : ''}${r.tag ? ` · ${r.tag}` : ''}`; }), '',
+    '건강 체크', ...HQ.map((x) => `- ${LAB[x.id]}: ${a[x.id] ? '예' : '아니오'}`), `예상 가입 유형: ${h.type}${h.hard ? ' (심사 확인 필요)' : ''}`, '',
+    `더 준비하고 싶은 보장 (${state.mode === 'gap' ? '표준보장으로 채우기' : '직접 체크'})`, ...(all.length ? all.map((it) => `- ${PCAT[it.k].l} ${PCAT[it.k].unit ? it.amt + PCAT[it.k].unit : fmt(it.amt) + '원 추가'}`) : ['- 없음']),
+    ...(pr && items.length ? [`예상 추가 월 보험료: 약 ${pr.lo}~${pr.hi}만원`] : []), '', '심사 받아보고 싶어요.'].join('\n');
+  $('msg').textContent = msg; $('msg').dataset.msg = msg;
+}
+function onHealth(e) {
+  e.preventDefault();
+  const sex = document.querySelector('input[name=sex]:checked')?.value;
+  const age = parseInt($('hAge').value, 10), prem = parseInt($('hPrem').value.replace(/[^0-9]/g, ''), 10) || 0;
+  const a = {}, miss = [];
+  HQ.forEach((x) => { const c = document.querySelector(`input[name=${x.id}]:checked`); if (!c) miss.push(x.id); else a[x.id] = c.value === 'y'; });
+  const err = !sex ? '성별을 골라 주세요.' : !(age >= 0 && age <= 110) ? '만 나이를 숫자로 적어 주세요.' : miss.length ? `아직 고르지 않은 질문이 ${miss.length}개 있어요.` : '';
+  $('hErr').textContent = err; $('hErr').hidden = !err;
+  if (err) return;
+  const h = healthType(a);
+  H = { sex, age, prem, a, h };
+  const bp = basePlan(); state.gap = bp.items; state.planNotes = bp.notes; state.mode = 'gap';
+  state.self = Object.fromEntries(CORE.flatMap(([, ks]) => ks).map((k) => [k, { on: false, amt: PCAT[k].d }]));
+  const band = AVG.find(([x, y]) => age >= x && age <= y);
+  const avg = band ? band[2] * 10000 : null, max = Math.max(avg || 0, prem) || 1;
+  const pm = (w) => `${Math.round(w / 1000) / 10}만원`;
+  const avgHtml = avg ? `<div class="avg"><b>또래와 비교한 지금 월 보험료</b>
+      <div class="ln"><span>${band[0]}~${band[1]}세 평균</span><i style="width:${avg / max * 100}%"></i><span class="num">${pm(avg)}</span></div>
+      ${prem ? `<div class="ln me"><span>나</span><i style="width:${prem / max * 100}%"></i><span class="num">${pm(prem)}</span></div>` : ''}
+      <p class="std">${AVG_SRC}. 평균은 참고용이고 보장 내용에 따라 달라요.</p></div>` : '';
+  $('hOut').innerHTML = `<h2 style="margin-top:24px">예상 가입 유형은 '${h.type}'이에요</h2>
+    <p class="lead">${h.hard ? '최근 진료 내용에 따라 심사에서 더 확인할 게 있을 수 있어요. 설계사가 병력을 같이 확인해 드려요.' : h.type === '건강할인' ? '꾸준히 먹는 약도, 다니는 병원도, 입원·수술 이력도 없어서 건강할인 심사를 받아볼 수 있어요.' : h.type === '표준' ? '간단한 입원·수술 이력이 있어도 일반(표준) 심사로 가입을 알아볼 수 있어요.' : '꾸준히 먹는 약이나 치료 중인 병이 있어도 간편 상품으로 가입을 알아볼 수 있어요.'}</p>
+    <h2 style="margin-top:22px">보장 준비하기</h2>
+    <div id="planBox"></div><div id="planSum"></div><div class="type" id="planTypes"></div><p class="std" id="planNote"></p>
+    ${avgHtml}
+    <div class="disc"><p style="margin:0"><b>실제 보험료·가입 여부는 심사 후 확정됩니다.</b> 체크 결과와 보험료는 예상일 뿐이고, 정확한 유형과 보험료는 설계사 심사로 정해져요.</p></div>
+    <div class="send"><h2>${esc(CONFIG.agent)}님께 보내기</h2>
+      <p class="std" style="margin:0">아래 내용을 복사해서 ${esc(CONFIG.agent)}님과의 카카오톡 대화방에 붙여 넣어 주세요. 이름·보험사·증권번호는 들어가지 않아요. 보내기 전에 내용을 고치거나 지워도 돼요.</p>
+      <pre id="msg"></pre>
+      <div class="row"><button class="btn" id="copyMsg" type="button">심사 받아보고 싶어요 · 내용 복사</button>${navigator.share ? '<button class="btn ghost" id="shareMsg" type="button">카톡 등으로 공유</button>' : ''}</div>
+      <p class="note" id="copyState" aria-live="polite"></p></div>`;
+  show('plan');
+  renderPlan();
+  $('copyMsg').addEventListener('click', async () => {
+    const msg = $('msg').dataset.msg; let ok = false;
+    try { await navigator.clipboard.writeText(msg); ok = true; } catch (_) {
+      try { const r = document.createRange(); r.selectNodeContents($('msg')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); ok = document.execCommand('copy'); } catch (_) {}
+    }
+    $('copyState').textContent = ok ? '복사했어요. 카카오톡 대화방에 붙여 넣어 보내 주세요.' : '자동 복사가 안 돼요. 위 내용을 길게 눌러 복사해 주세요.';
+  });
+  $('shareMsg')?.addEventListener('click', async () => { try { await navigator.share({ text: $('msg').dataset.msg }); } catch (_) {} });
+}
+
+async function handleFile(file) {
+  $('upErr').hidden = true;
+  if (!file) return;
+  if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) { $('upErr').textContent = 'PDF 파일만 올릴 수 있어요.'; $('upErr').hidden = false; return; }
+  show('work');
+  try {
+    const r = await extract(file);
+    state = { values: r.values, flags: r.flags, crops: r.crops, filter: '전체' };
+    const nf = Object.keys(r.flags).length;
+    renderCheck(nf ? `노란색 ${nf}칸은 글자가 흐릿해서 확인이 필요해요. PDF 표와 비교해서 다르면 바로 고쳐 주세요.` : 'PDF 표와 비교해서 다르면 바로 고쳐 주세요. 가입 안 된 담보는 비워 두면 돼요.');
+    show('check');
+  } catch (e) {
+    console.error(e);
+    show('upload');
+    $('upErr').textContent = e.message && /보장 표/.test(e.message) ? e.message : 'PDF를 읽지 못했어요. 파일이 열리는지 확인하고 다시 올려 주세요.';
+    $('upErr').hidden = false;
+  } finally { $('file').value = ''; }
+}
+
+$('file').addEventListener('change', (e) => handleFile(e.target.files[0]));
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => handleFile(e.dataTransfer.files[0]));
+$('demo').addEventListener('click', () => {
+  state = { values: { ...DEMO }, flags: {}, crops: {}, filter: '전체' };
+  renderCheck('예시로 만든 가상의 고객 금액이에요. 숫자를 바꿔 보면서 결과가 어떻게 달라지는지 볼 수 있어요.');
+  show('check');
+});
+$('toResult').addEventListener('click', () => show('result'));
+$('backCheck').addEventListener('click', () => show('check'));
+$('toHealth').addEventListener('click', () => show('health'));
+$('hForm').addEventListener('submit', onHealth);
+renderHealthQs();
+const restart = () => { state = { values: {}, flags: {}, crops: {} }; $('hForm').reset(); maxStep = 1; show('upload'); };
+$('restart1').addEventListener('click', restart);
+$('restart2').addEventListener('click', restart);
+window.__extract = extract; // 테스트용
+try { history.replaceState({ view: 'upload' }, ''); } catch (_) {}
+window.addEventListener('popstate', (e) => { const v = e.state?.view; if (v && (v === 'upload' || Object.keys(state.values).length)) show(v, false); });
+document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => { if (!b.disabled) show(VIEW[b.dataset.s]); }));
+document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { if (history.state?.view === curView && history.length > 1) history.back(); else show(b.dataset.back); }));
+if (CONFIG.agent !== '담당 설계사') $('foot').textContent = `${CONFIG.agent} · 보장 점검 도우미`;
+show('upload', false);
+</script>
+</body>
+</html>
