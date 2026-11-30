@@ -230,6 +230,21 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
   <footer id="foot">보장 점검 도우미</footer>
 </main>
 
+<script>
+// 카톡 등 인앱 브라우저가 옛 화면을 보여 주면, 최신 판을 확인해서 한 번만 다시 불러옵니다.
+window.BUILD = '2026-11-30-3';
+(function () {
+  if (!/^https?:/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.host)) return;
+  fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+    var m = t.match(/window\.BUILD = '([^']+)'/);
+    if (!m || m[1] === window.BUILD) return;
+    var q = new URLSearchParams(location.search);
+    if (q.get('v') === m[1]) return;
+    q.set('v', m[1]);
+    location.replace(location.pathname + '?' + q.toString() + location.hash);
+  }).catch(function () {});
+})();
+</script>
 <script type="module">
 /* ============================================================
    설정: 팀 판정 기준은 여기서만 고치면 됩니다. (팀 허브 '필수 보장' 기준, 11/16 2차)
