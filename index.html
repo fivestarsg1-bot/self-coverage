@@ -406,9 +406,21 @@ function findRows(canvas) {
   // 합계 오른쪽의 계약별 칸들(빨간 글씨 = 갱신형 금액)
   const ccols = [];
   for (let j = 3; j < cols.length; j++) { const x0 = cols[j], x1 = j + 1 < cols.length ? cols[j + 1] : Math.round(W * 0.97); if (x1 - x0 > 40 * k) ccols.push([Math.round(x0 + 3 * k), Math.round(x1 - 3 * k)]); }
-  return { rows, L, W, k, c3, c4, isLine, D: d, ccols };
+  const Lm = new Uint8Array(W * H);  // 가장 어두운 색 채널: 빨간 글씨도 진하게 잡힘
+  for (let i = 0, j = 0; j < Lm.length; i += 4, j++) Lm[j] = Math.min(d[i], d[i + 1], d[i + 2]);
+  return { rows, L, Lm, W, k, c3, c4, isLine, D: d, ccols };
 }
 
+// 칸 안의 숫자 부분만 찾아 자릅니다(연한 '만원' 글자는 빠짐). 없으면 null.
+function digitBox(r, x0, x1, y0, y1) {
+  const { Lm, W, k } = r, has = [];
+  for (let x = x0; x < x1; x++) { let n = 0; for (let y = y0; y < y1; y++) if (Lm[y * W + x] < 140) n++; has.push(n > 0); }
+  let a = has.indexOf(true); if (a < 0) return null;
+  let b = a, gap = 0;
+  for (let i = a; i < has.length; i++) { if (has[i]) { b = i; gap = 0; } else if (++gap > 6 * k) break; }
+  const pad = Math.round(4 * k);
+  return [Math.max(x0, x0 + a - pad), Math.min(x1, x0 + b + pad)];
+}
 // 빨간 글씨(갱신형 금액) 숫자만 남긴 OCR용 이미지. 연한 분홍 '만원' 글자는 뺍니다.
 const isRed = (D, i) => D[i] > 170 && D[i + 1] < 150 && D[i] - D[i + 1] > 60 && D[i] - D[i + 2] > 50;
 function redCanvas(r, x0, x1, y0, y1, scale) {
@@ -463,7 +475,7 @@ async function extract(file) {
   progress('글자 인식 도구를 불러오는 중', 0.2);
   const w = await getOcr();
   const byOrder = cells.length === ITEMS.length && !window.__forceNames;
-  const values = {}, flags = {}, crops = {}, renewAmt = {};
+  const values = {}, flags = {}, crops = {}, renewAmt = {}, cellJobs = [];
   // 순서와 칸 수가 양식과 다르면 소분류 이름을 읽어 맞춥니다.
   let names = ITEMS.map((it) => it.name);
   if (!byOrder) {
@@ -503,9 +515,20 @@ async function extract(file) {
       renewAmt[name] = (renewAmt[name] || 0) + (t ? parseInt(t, 10) : 0);
       if (!t) renewAmt[name] = renewAmt[name] || -1;
     }
+    // 보험료 점검용: 건강보장 담보는 계약별 금액도 읽어 둡니다.
+    if (values[name] > 0 && PKEY[name]) (c.r.ccols || []).forEach((cc, j) => cellJobs.push({ c, name, j, cc }));
+  }
+  const cAmt = [];
+  if (cellJobs.length) { progress('계약별 금액 읽는 중', 0.985); }
+  for (const { c, name, j, cc: [x0, x1] } of cellJobs) {
+    cAmt[j] = cAmt[j] || {};
+    const bx = digitBox(c.r, x0, x1, c.top + 2, c.bot - 1); if (!bx || bx[1] - bx[0] < 8 * c.r.k) continue;
+    const d = (await w.recognize(cellCanvas(c.page, c.r.Lm, c.r.W, bx[0], bx[1], c.top + 2, c.bot - 1, false, 3).canvas)).data.text.replace(/[^0-9]/g, '');
+    if (d) cAmt[j][name] = parseInt(d, 10);
   }
   // 계약 정보 표(위쪽)에서 '갱신 유무' 칸을 찾아 갱신형 여부를 읽습니다. 담보별 갱신 여부는 PDF에 없어요.
   let renew = { found: false, rider: false, policy: false };
+  const cInfo = [];
   try {
     progress('갱신형 여부 확인 중', 0.99);
     await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '' });
@@ -516,6 +539,17 @@ async function extract(file) {
       for (let i = 0; i + 1 < seps.length; i++) {
         const top = seps[i].end + 2, bot = seps[i + 1].start - 2; if (bot - top < 25 * k) continue;
         const lab = (await w.recognize(cellCanvas(page, L, W, Math.round(c3 + 3 * k), Math.round(c4 - 3 * k), top, bot, false, 2).canvas)).data.text.replace(/\s/g, '');
+        // 계약별 보험료 정보(보험사·상품 이름은 저장하지 않고 실손 여부만 봅니다)
+        const fld = (/^월.{0,2}보험[료류]/.test(lab) || (lab.length <= 6 && /보험[료류]$/.test(lab) && !/^(기|잔|찬|총|종)/.test(lab))) ? 'prem' : /입주기|입기간/.test(lab) ? 'term' : /종료/.test(lab) ? 'end' : /^보험명/.test(lab) ? 'name' : /입여부/.test(lab) ? 'pay' : null;
+        if (fld) for (const [j, [x0, x1]] of (r.ccols || []).entries()) {
+          const t = (await w.recognize(cellCanvas(page, L, W, x0, x1, top, bot, false, 2).canvas)).data.text.replace(/\s/g, '');
+          const o = cInfo[j] = cInfo[j] || {};
+          if (fld === 'prem') { const d = t.replace(/[^0-9]/g, ''); if (d) o.prem = parseInt(d, 10); }
+          else if (fld === 'term') { const m = t.match(/(\d+)\D*$/); if (m && +m[1] > 0 && +m[1] <= 40) o.term = +m[1]; }
+          else if (fld === 'end') { const m = t.split('/').pop().match(/(\d+)/); if (m && +m[1] > 15 && +m[1] <= 110) o.endAge = +m[1]; }
+          else if (fld === 'name') o.sil = /실손|의료비/.test(t);
+          else if (fld === 'pay') o.paying = !/완납|납입완료/.test(t);
+        }
         if (!/갱신/.test(lab)) continue;
         const val = (await w.recognize(cellCanvas(page, L, W, Math.round(c4 + 3 * k), Math.round(W * 0.92), top, bot, false, 2).canvas)).data.text.replace(/\s/g, '');
         renew.found = true;
@@ -525,10 +559,14 @@ async function extract(file) {
     }
   } catch (_) {}
   const missing = ITEMS.filter((it) => !(it.name in values));
-  missing.forEach((it) => { values[it.name] = 0; flags[it.name] = true; });
+  const nameFail = names.some((n) => !n);
+  missing.forEach((it) => { values[it.name] = 0; if (nameFail) flags[it.name] = true; });
   progress('정리하는 중', 1);
   Object.keys(renewAmt).forEach((n) => { if (renewAmt[n] > values[n]) renewAmt[n] = -1; });
-  return { values, flags, crops, renew, renewAmt, missing: missing.length };
+  // 합계 칸을 잘못 읽었을 수 있으면(확인 필요) 계약별 금액의 합으로 바꿔 둡니다.
+  Object.keys(flags).forEach((n) => { if (!PKEY[n]) return; const sum = cAmt.reduce((t, o) => t + ((o && o[n]) || 0), 0); if (sum > 0) values[n] = sum; });
+  const contracts = cInfo.map((o, j) => ({ ...o, amts: cAmt[j] || {} })).filter((o) => o && o.prem);
+  return { values, flags, crops, renew, renewAmt, contracts, missing: missing.length };
 }
 
 /* ---------------- 화면 ---------------- */
@@ -581,7 +619,12 @@ function renderResult() {
   const R = state.renew || {}, rnItems = ITEMS.filter((it) => state.rn?.[it.name] && v(it.name) > 0 && !RN_ONLY.has(it.name));
   const rnCard = rnItems.length ? `<div class="ec rncard"><div class="eh"><div><b>갱신형 담보</b><span class="tag rn">갱신형</span><span class="why">${rnItems.map((it) => `${esc(it.name)} ${rnAmt(it.name) ? `${fmt(rnAmt(it.name))}원 (전체 ${fmt(v(it.name))}원 중)` : '(금액 확인 필요)'}`).join('<br>')}</span></div><span></span><span class="v v-보완">확인</span></div>
     <details class="need"><summary>갱신형은 왜 주의해야 하나요?</summary><p>갱신형은 정해진 기간(예: 10년·20년)마다 그때 나이와 보험사 손해율을 반영해 보험료를 다시 계산해요. 그래서 처음에는 싸 보여도 갱신할 때마다 보험료가 오를 수 있어요.</p><p>나이가 들수록 아플 가능성이 커지는 보장일수록 갱신 때 오르는 폭이 커질 수 있고, 소득이 줄어드는 은퇴 후에는 보험료 부담 때문에 유지가 어려워질 수 있어요. 보험료를 못 내 해지하면, 정작 보장이 가장 필요한 나이에 보장이 사라져요.</p><p class="stdl">표준보장: 암·뇌·심장처럼 오래 필요한 보장은 가능하면 비갱신형으로 준비해요. 실손·일상배상책임은 원래 갱신형으로만 나와서 여기서는 따지지 않아요.</p></details></div>` : '';
-  $('resBody').innerHTML = rnCard + rec + `<div class="grp"><h3>가입된 주요 담보</h3><div class="scroll"><table><tbody>${coreRows || '<tr><td>가입된 주요 담보가 없어요</td></tr>'}</tbody></table></div></div>
+  const pcs = (state.contracts || []).map((ct, i) => ({ i, p: premCheck(ct) })).filter((x) => x.p);
+  const anyHigh = pcs.some((x) => x.p.high);
+  const premCard = pcs.length ? `<div class="ec premcard"><div class="eh"><div><b>지금 내는 보험료</b><span class="why">${anyHigh ? '같은 건강보장을 지금 준비할 때보다 보험료가 비싼 계약이 있어요. 한 번 점검받아 보세요.' : '건강보장 담보 기준으로 보면 보험료가 크게 비싸지 않아요.'}</span></div><span></span><span class="v ${anyHigh ? 'v-부족' : 'v-있음'}">${anyHigh ? '비싼 편' : '보통'}</span></div>
+    <div class="scroll"><table><tbody>${pcs.map(({ i, p }) => `<tr><td>계약 ${i + 1} <span class="std">(가입 ${p.age}세 · ${p.term}년납)</span></td><td class="num">월 ${p.prem.toLocaleString()}원<br><span class="std">같은 보장 지금 약 ${p.lo}~${p.hi}만원</span>${p.high ? '<br><b style="color:var(--low)">비싼 편</b>' : ''}</td></tr>`).join('')}</tbody></table></div>
+    <details class="need"><summary>어떻게 비교했나요?</summary><p>계약마다 들어 있는 암·뇌·심장 진단비, 수술비, 입원일당 같은 건강보장 담보만 골라서, 가입하셨던 나이에 지금 판매되는 상품으로 준비하면 보험료가 얼마인지 여러 보험사 자료로 다시 계산했어요. 사망 보장, 실손, 운전자처럼 건강보장이 아닌 담보는 비교에서 뺐어요.</p><p>지금 내는 보험료가 그 범위보다 20% 넘게 높으면 '비싼 편'으로 표시해요. 납입기간이 20년이 아니면 그만큼 보정한 참고 값이에요. 정확한 비교는 설계사와 점검하면서 확인해요.</p></details></div>` : '';
+  $('resBody').innerHTML = premCard + rnCard + rec + `<div class="grp"><h3>가입된 주요 담보</h3><div class="scroll"><table><tbody>${coreRows || '<tr><td>가입된 주요 담보가 없어요</td></tr>'}</tbody></table></div></div>
     <details class="etc"><summary>기타 담보 <span class="std">(가입 ${ITEMS.filter((it) => etcG.includes(it.group) && v(it.name)).length}개 · 눌러서 펼치기)</span></summary><div class="scroll"><table><tbody>${etcRows || '<tr><td class="std">가입된 기타 담보가 없어요</td></tr>'}</tbody></table></div></details>`;
 }
 
@@ -674,6 +717,25 @@ function gapRange(t, sx, age, items) {
   const m = (x) => x / 10000, r = (x) => x < 10 ? Math.round(x * 10) / 10 : Math.round(x);
   return { lo: r(m(v[0])), mid: r(m(v[1])), hi: r(m(v[2])), measured: (t === '표준' && sx === '남') || (age >= 40 && age <= 50) };
 }
+// 보험료 점검: PDF 표의 담보 → 보험료 자료의 담보 (사망·실손 등은 비교에서 뺌)
+const PKEY = { '일반암진단': 'cancer', '소액암(유사암)진단': 'small', '고액암진단': 'high', '뇌혈관질환진단': 'cere', '뇌졸중질환진단': 'stroke', '뇌출혈질환진단': 'bleed', '허혈성심장질환진단': 'isch', '급성심근경색진단': 'ami', '질병1-5종수술': 's15', '암수술': 'csurg', '뇌혈관질환수술': 'bhsurg', '허혈성심장질환수술': 'bhsurg', '질병수술': 'dsurg', '상해수술': 'isurg', '질병입원': 'hosp', '상해입원': 'hosp' };
+// 계약 하나의 건강보장 담보를 지금 보험료 자료로 다시 계산 (남녀 중 넓은 범위, 20년납 기준을 납입기간으로 보정)
+function premCheck(ct) {
+  if (ct.sil || ct.paying === false || !ct.prem || !ct.term || !ct.endAge) return null;
+  const acc = {};
+  for (const [n, amt] of Object.entries(ct.amts || {})) {
+    const k = PKEY[n]; if (!k || !(amt > 0)) continue;
+    if ((k === 'dsurg' || k === 'isurg') && amt > 100) { acc[k] = (acc[k] || 0) + 100; acc.s15 = (acc.s15 || 0) + (amt - 100); } else acc[k] = (acc[k] || 0) + amt;
+  }
+  const items = Object.entries(acc).map(([k, amt]) => ({ k, amt }));
+  if (!items.length) return null;
+  const age = Math.min(70, Math.max(20, ct.endAge - ct.term)), f = Math.min(2, Math.max(0.5, 20 / ct.term));
+  const rs = ['남', '여'].map((sx) => gapRange('표준', sx, age, items)).filter(Boolean);
+  if (!rs.length) return null;
+  const lo = Math.min(...rs.map((x) => x.lo)) * f, hi = Math.max(...rs.map((x) => x.hi)) * f, now = ct.prem / 10000;
+  const rd = (x) => x < 10 ? Math.round(x * 10) / 10 : Math.round(x);
+  return { age: ct.endAge - ct.term, term: ct.term, prem: ct.prem, now, lo: rd(lo), hi: rd(hi), high: now > hi * 1.2, ratio: hi ? now / hi : 0, n: items.length };
+}
 // 필수 보장 부족분 → 표준보장까지 채우는 기본 플랜
 function basePlan() {
   const v = (n) => state.values[n] || 0, S = CONFIG.std, items = [], notes = [];
@@ -724,6 +786,7 @@ function renderMsg(pr, all, items) {
   const LAB = { med: '꾸준히 먹는 약', visit: '병원 다니는 중', op: '5년 내 입원·수술', ten: '5년 내 10대 질병', soon: '3개월 내 입원·수술·추가검사 소견' };
   const msg = [`[보장 점검 결과] ${CONFIG.agent}님께`, '', `${sex}성 · 만 ${age}세${prem ? ` · 지금 월 보험료 ${prem.toLocaleString()}원` : ''}`, '',
     '필수 보장', ...ess.map((r) => { const T = { 암: CONFIG.std.cancer, 뇌: CONFIG.std.cere, 심장: CONFIG.std.heart, 수술비: CONFIG.std.surg15 }[r.name], nar = r.verdict === '보완' ? { 뇌: '뇌졸중·뇌출혈 ', 심장: '급성심근경색 ', 수술비: '기본 수술비 ' }[r.name] || '' : ''; return `- ${r.name}: ${r.verdict}${r.amt ? ` (지금 ${nar}${fmt(r.amt)}원${T ? ` / 표준보장 ${{ 암: '일반암', 뇌: '뇌혈관', 심장: '허혈성', 수술비: '1~5종 수술비 5종' }[r.name]} ${fmt(T)}원` : ''})` : ''}${r.tag ? ` · ${r.tag}` : ''}`; }), '',
+    ...((pcs) => pcs.length ? ['보험료 점검 (건강보장 담보 기준)', ...pcs.map(({ i, p }) => `- 계약 ${i + 1} (가입 ${p.age}세 · ${p.term}년납): 월 ${p.prem.toLocaleString()}원 / 같은 보장 지금 약 ${p.lo}~${p.hi}만원${p.high ? ' → 비싼 편' : ''}`), ''] : [])((state.contracts || []).map((ct, i) => ({ i, p: premCheck(ct) })).filter((x) => x.p)),
     ...((rk) => rk.length ? ['갱신형 담보', ...rk.map((n) => `- ${n}${state.ra?.[n] > 0 ? ` ${fmt(state.ra[n])}원 (전체 ${fmt(state.values[n])}원 중)` : ''}`), ''] : state.renew?.rider || state.renew?.policy ? ['가입 보험에 갱신형 특약 있음 (실손·배상책임 외 담보인지 확인 필요)', ''] : [])(Object.keys(state.rn || {}).filter((n) => state.rn[n] && state.values[n] && !RN_ONLY.has(n))),
     '건강 체크', ...HQ.map((x) => `- ${LAB[x.id]}: ${a[x.id] ? '예' : '아니오'}`), `예상 가입 유형: ${h.type}${h.hard ? ' (심사 확인 필요)' : ''}`, '',
     `더 준비하고 싶은 보장 (${state.mode === 'gap' ? '표준보장으로 채우기' : '직접 체크'})`, ...(all.length ? all.map((it) => `- ${PCAT[it.k].l} ${PCAT[it.k].unit ? it.amt + PCAT[it.k].unit : fmt(it.amt) + '원 추가'}`) : ['- 없음']),
@@ -779,7 +842,7 @@ async function handleFile(file) {
   show('work');
   try {
     const r = await extract(file);
-    state = { values: r.values, flags: r.flags, crops: r.crops, renew: r.renew, ra: r.renewAmt || {}, rn: Object.fromEntries(Object.keys(r.renewAmt || {}).filter((n) => !RN_ONLY.has(n)).map((n) => [n, true])) };
+    state = { values: r.values, flags: r.flags, crops: r.crops, renew: r.renew, contracts: r.contracts || [], ra: r.renewAmt || {}, rn: Object.fromEntries(Object.keys(r.renewAmt || {}).filter((n) => !RN_ONLY.has(n)).map((n) => [n, true])) };
     const nf = Object.keys(r.flags).length;
     renderCheck(nf ? `노란색 ${nf}칸은 글자가 흐릿해서 확인이 필요해요. PDF 표와 비교해서 다르면 바로 고쳐 주세요.` : 'PDF 표와 비교해서 다르면 바로 고쳐 주세요. 가입 안 된 담보는 비워 두면 돼요.');
     show('check');
@@ -797,7 +860,7 @@ const drop = $('drop');
 ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', (e) => handleFile(e.dataTransfer.files[0]));
 $('demo').addEventListener('click', () => {
-  state = { values: { ...DEMO }, flags: {}, crops: {}, renew: { found: true, rider: true }, ra: { '급성심근경색진단': 1000 }, rn: { '급성심근경색진단': true } };
+  state = { values: { ...DEMO }, flags: {}, crops: {}, renew: { found: true, rider: true }, contracts: [{ prem: 98000, term: 20, endAge: 55, amts: { '일반암진단': 2000, '소액암(유사암)진단': 400, '뇌출혈질환진단': 1000, '급성심근경색진단': 1000, '질병수술': 30, '상해수술': 30, '암수술': 300 } }], ra: { '급성심근경색진단': 1000 }, rn: { '급성심근경색진단': true } };
   renderCheck('예시로 만든 가상의 고객 금액이에요. 숫자를 바꿔 보면서 결과가 어떻게 달라지는지 볼 수 있어요.');
   show('check');
 });
@@ -806,7 +869,7 @@ $('backCheck').addEventListener('click', () => show('check'));
 $('toHealth').addEventListener('click', () => show('health'));
 $('hForm').addEventListener('submit', onHealth);
 renderHealthQs();
-const restart = () => { state = { values: {}, flags: {}, crops: {}, rn: {}, ra: {} }; $('hForm').reset(); maxStep = 1; show('upload'); };
+const restart = () => { state = { values: {}, flags: {}, crops: {}, rn: {}, ra: {}, contracts: [] }; $('hForm').reset(); maxStep = 1; show('upload'); };
 $('restart1').addEventListener('click', restart);
 $('restart2').addEventListener('click', restart);
 window.__extract = extract; // 테스트용
