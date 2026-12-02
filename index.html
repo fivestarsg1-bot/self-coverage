@@ -135,7 +135,7 @@ details.need summary:hover{border-color:var(--ink)}
 details.need p{font-size:14px;color:var(--ink);margin:4px 0 0}
 details.need[open]{background:var(--bg);border-radius:10px;padding:4px 12px 10px;margin-top:8px}
 details.etc{margin-top:18px;border:1px solid var(--rule);border-radius:12px;padding:4px 14px}
-.paste{display:flex;gap:8px;margin-top:12px;align-items:stretch}.paste textarea{flex:1;min-width:0;font:inherit;font-size:15px;border:1px dashed var(--rule);border-radius:12px;padding:10px;resize:none;background:var(--bg);color:var(--ink)}.paste .btn{margin:0;white-space:nowrap}
+.paste{display:flex;gap:8px;margin-top:12px;align-items:stretch}#pasteBox{flex:1;min-width:0;min-height:56px;max-height:56px;overflow:hidden;font-size:15px;border:1px dashed var(--rule);border-radius:12px;padding:10px;background:var(--bg);color:var(--ink);-webkit-user-select:text;user-select:text}#pasteBox:empty::before{content:attr(data-ph);color:var(--sub)}#pasteBox img{max-height:30px}.paste .btn{margin:0;white-space:nowrap}
 .share{margin-top:14px;border-top:1px dashed var(--rule);padding-top:12px}.share p{margin:6px 0 0;font-size:13px;word-break:break-all}
 .whyall h3{margin:16px 0 4px}.sec{margin-top:26px;border-top:1px solid var(--rule);padding-top:6px}.who{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.who .yn{min-width:180px}.chk[open]{background:var(--bg)}
 details#essWrap{background:light-dark(#f7f4ef,#24211d)}
@@ -206,7 +206,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
       <b>보장분석표 PDF·이미지 선택</b>
       <span>여기를 누르거나 파일을 끌어다 놓으세요</span>
     </label>
-    <div class="paste"><textarea id="pasteBox" rows="2" placeholder="복사한 보장분석표 이미지를 여기에 붙여 넣기 (길게 누르거나 Ctrl+V)" aria-label="이미지 붙여넣기"></textarea><button class="btn ghost" id="pasteBtn" type="button">붙여넣기</button></div>
+    <div class="paste"><div id="pasteBox" contenteditable="true" role="textbox" data-ph="복사한 보장분석표 이미지를 여기에 붙여 넣기 (길게 누르거나 Ctrl+V)" aria-label="이미지 붙여넣기"></div><button class="btn ghost" id="pasteBtn" type="button">붙여넣기</button></div>
     <div id="upErr" class="err" hidden></div>
     <div class="row"><button class="btn ghost" id="demo" type="button">예시 데이터로 먼저 보기</button></div>
     <div class="safe">
@@ -262,7 +262,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 
 <script>
 // 카톡 등 인앱 브라우저가 옛 화면을 보여 주면, 최신 판을 확인해서 한 번만 다시 불러옵니다.
-window.BUILD = '2026-12-02-5';
+window.BUILD = '2026-12-02-6';
 (function () {
   if (!/^https?:/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -536,10 +536,107 @@ function lev(a, b) {
   return dp[n];
 }
 
+/* ---------------- 팀봇(토스 CRM) 보장분석 이미지 ----------------
+   '○○님의 보장분석' 이미지: 담보 이름 | 합계(파란 금액 또는 빨간 '미가입') | 계약별 칸.
+   합계 칸은 파란·빨간 글씨가 한 줄로 모여 있어서, 그 줄을 찾아 파란 줄만 이름과 금액을 읽습니다. */
+function crmMask(canvas) {
+  const W = canvas.width, H = canvas.height, d = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  const M = new Uint8Array(W * H); // 1 = 파란 글씨, 2 = 빨간 글씨
+  for (let i = 0, j = 0; j < M.length; i += 4, j++) { const r = d[i], g = d[i + 1], b = d[i + 2]; M[j] = r < 130 && b > 190 && b - r > 80 ? 1 : r > 170 && g < 90 && b < 90 ? 2 : 0; }
+  return { M, W, H };
+}
+function detectCrm(canvas) {
+  const { M, W, H } = crmMask(canvas), y0 = Math.round(H * 0.2), col = new Uint32Array(W);
+  for (let y = y0; y < H; y++) for (let x = 0, o = y * W; x < W; x++) if (M[o + x]) col[x]++;
+  const w = Math.max(20, Math.round(W * 0.06)); let best = 0, bx = 0, acc = 0;
+  for (let x = 0; x < W; x++) { acc += col[x] - (x >= w ? col[x - w] : 0); if (acc > best) { best = acc; bx = x - w + 1; } }
+  const minH = Math.max(4, Math.round(W * 0.006)), lines = [];
+  for (let y = y0; y < H; y++) {
+    let n1 = 0, n2 = 0, xa = W, xb = 0;
+    for (let x = Math.max(0, bx - w); x < Math.min(W, bx + 2 * w); x++) { const m = M[y * W + x]; if (m) { if (m === 1) n1++; else n2++; if (x < xa) xa = x; if (x > xb) xb = x; } }
+    const on = n1 + n2 > 0, last = lines[lines.length - 1];
+    if (on) { if (last && !last.closed) { last.y1 = y; last.n1 += n1; last.n2 += n2; last.xa = Math.min(last.xa, xa); last.xb = Math.max(last.xb, xb); } else lines.push({ y0: y, y1: y, n1, n2, xa, xb }); }
+    else if (last && !last.closed) last.closed = true;
+  }
+  const L = lines.filter((l) => l.y1 - l.y0 + 1 >= minH && l.xa >= bx - w);
+  if (L.length < 12) return null;
+  const x0 = Math.min(...L.map((l) => l.xa));
+  // 맨 왼쪽 대분류 칸(실비·3대 진단 등)은 빼고 담보 이름 칸만 읽도록, 둘 사이 빈 세로 띠를 찾습니다.
+  const d = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, x0, H).data, ink = new Uint32Array(x0);
+  for (let y = L[0].y0; y < H; y++) for (let x = 0; x < x0; x++) { const i = (y * x0 + x) * 4; if (Math.min(d[i], d[i + 1], d[i + 2]) < 120) ink[x]++; }
+  let lx = 0, gs = -1, bestG = 0;
+  for (let x = 0; x <= x0; x++) { const empty = x < x0 && ink[x] <= 2; if (empty && gs < 0) gs = x; if (!empty && gs >= 0) { const seenInk = ink.slice(0, gs).some((v) => v > 2); if (seenInk && x - gs > bestG && x < x0 - W * 0.04) { bestG = x - gs; lx = x; } gs = -1; } }
+  return { W, H, x0, lx: bestG >= W * 0.01 ? Math.max(0, lx - 4) : 0, lines: L };
+}
+// 캔버스 일부를 잘라 글자만 진하게(색 글씨도 검게) 만들어 OCR에 넘깁니다.
+function crmCrop(src, x0, x1, y0, y1, scale) {
+  x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); x1 = Math.min(src.width, Math.round(x1)); y1 = Math.min(src.height, Math.round(y1));
+  const w = x1 - x0, h = y1 - y0, pad = 12, c = document.createElement('canvas');
+  c.width = Math.round(w * scale) + pad * 2; c.height = Math.round(h * scale) + pad * 2;
+  const t = document.createElement('canvas'); t.width = w; t.height = h; const tc = t.getContext('2d');
+  tc.drawImage(src, x0, y0, w, h, 0, 0, w, h);
+  const img = tc.getImageData(0, 0, w, h), D = img.data;
+  for (let i = 0; i < D.length; i += 4) { let v = Math.min(D[i], D[i + 1], D[i + 2]); v = v > 200 ? 255 : v; D[i] = D[i + 1] = D[i + 2] = v; }
+  tc.putImageData(img, 0, 0);
+  const cc = c.getContext('2d'); cc.fillStyle = '#fff'; cc.fillRect(0, 0, c.width, c.height); cc.imageSmoothingQuality = 'high';
+  cc.drawImage(t, pad, pad, Math.round(w * scale), Math.round(h * scale));
+  return c;
+}
+// 팀봇 담보 이름 → 이 툴의 담보 이름 (구체적인 것부터 확인)
+const CRM_MAP = [
+  [/간병인.*요양병원제외|간병인.*제외/, '간병인사용일당'], [/간병인.*요양병원/, '간병인사용일당'], [/간호간병|통합서비스/, '간호간병통합서비스사용일당'], [/간병인지원/, '간병인지원일당'], [/간병인/, '간병인사용일당'],
+  [/질병입원의료/, '질병입원의료비'], [/질병외래/, '질병외래의료비'], [/질병처방/, '질병처방조제료'], [/상해입원의료/, '상해입원의료비'], [/상해외래/, '상해외래의료비'], [/상해처방/, '상해처방조제료'],
+  [/일반암/, '일반암진단'], [/유사암|소액암/, '소액암(유사암)진단'], [/고액암/, '고액암진단'],
+  [/뇌혈관질환진단|뇌혈관질환$/, '뇌혈관질환진단'], [/뇌졸중/, '뇌졸중질환진단'], [/뇌출혈/, '뇌출혈질환진단'],
+  [/허혈성/, '허혈성심장질환진단'], [/급성심근|심근경색/, '급성심근경색진단'], [/심장질환진단/, '허혈성심장질환진단'],
+  [/질병입원일당|질병입원$/, '질병입원'], [/상해입원일당|상해입원$/, '상해입원'],
+  [/질병1?5종|질병종수술/, '질병1-5종수술'], [/상해1?5종|상해종수술/, '상해1-5종수술'], [/질병수술|질병수/, '질병수술'], [/상해수술|상해수/, '상해수술'],
+  [/비급여/, null], [/뇌혈관수술/, '뇌혈관질환수술'], [/심장수술/, '허혈성심장질환수술'], [/^암수술|치료비암수술|[^급여]암수술급여/, '암수술'],
+  [/상해사망/, '상해사망'], [/질병사망/, '질병사망'], [/상해후유/, '상해80%이상후유장해'], [/질병후유/, '질병80%이상후유장해'],
+  [/골절/, '골절진단'], [/화상/, '화상진단'], [/일상생활|배상책임/, '(가족)일상생활배상책임'],
+  [/6주미만/, null], [/교통사고처리/, '교통사고처리지원금'], [/벌금대인/, '벌금(대인)'], [/벌금대물/, '벌금(대물)'], [/변호사/, '변호사선임비용'], [/부상치료/, '자동차부상치료비'],
+];
+const crmName = (t) => { for (const [re, n] of CRM_MAP) if (re.test(t)) return n; return null; };
+// '5,000만' '2억' '1억 5,000만' '최대 2,500만' → 만원
+function crmAmt(t) {
+  t = t.replace(/\s/g, '').replace(/[oO]/g, '0');
+  if (/미가입|미가|가입/.test(t) && !/\d/.test(t)) return 0;
+  const e = t.match(/(\d+)억/), m = t.match(/([\d,]{1,7})만/);
+  if (e || m) return (e ? +e[1] * 10000 : 0) + (m ? parseInt(m[1].replace(/,/g, ''), 10) || 0 : 0);
+  const n = t.replace(/[^0-9]/g, ''); return n ? parseInt(n, 10) : null;
+}
+async function extractCrm(page, info) {
+  progress('글자 인식 도구를 불러오는 중', 0.2);
+  const w = await getOcr();
+  await w.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' });
+  const values = {}, flags = {}, crops = {}, L = info.lines, k = info.W / 2000;
+  const blue = L.map((l, i) => ({ l, i })).filter(({ l }) => l.n1 > l.n2 && l.n1 > 30 * k * k);
+  for (let j = 0; j < blue.length; j++) {
+    const { l, i } = blue[j], h = l.y1 - l.y0 + 1;
+    progress(`보장 읽는 중 (${j + 1}/${blue.length})`, 0.25 + 0.7 * j / blue.length);
+    const prev = L[i - 1], next = L[i + 1], mid = (l.y0 + l.y1) / 2;
+    const ya = Math.max(l.y0 - h * 1.6, prev ? (prev.y1 + l.y0) / 2 : 0), yb = Math.min(l.y1 + h * 1.6, next ? (l.y1 + next.y0) / 2 : info.H);
+    const lab = norm((await w.recognize(crmCrop(page, Math.max(info.lx, info.W * 0.005), info.x0 - 8 * k, ya, yb, 1.5))).data.text);
+    const name = crmName(lab);
+    if (!name) continue;
+    const vc = crmCrop(page, info.x0 - 6 * k, l.xb + 12 * k, mid - h, mid + h, 2);
+    const a = crmAmt((await w.recognize(vc)).data.text);
+    if (a == null) { flags[name] = true; continue; }
+    values[name] = Math.max(values[name] || 0, a);
+    try { crops[name] = vc.toDataURL('image/png'); } catch (_) {}
+  }
+  await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '' });
+  ITEMS.forEach((it) => { if (!(it.name in values)) values[it.name] = 0; });
+  progress('정리하는 중', 1);
+  return { values, flags, crops, renew: {}, renewAmt: {}, contracts: [], missing: 0, crm: true };
+}
+window.__detectCrm = detectCrm;
 async function extract(file) {
   progress('PDF를 펼치는 중', 0.05);
   const pages = await renderPages(file);
   progress('보장 표를 찾는 중', 0.15);
+  // 팀봇(토스 CRM) 보장분석 이미지면 그 양식으로 읽습니다.
+  if (pages.length === 1) { const ci = detectCrm(pages[0]); if (ci) return extractCrm(pages[0], ci); }
   const cells = [];
   const found = [];
   for (const p of pages) { const r = findRows(p); if (r) { found.push({ r, page: p }); for (const row of r.rows) cells.push({ ...row, r, page: p }); } }
@@ -995,14 +1092,20 @@ const pasteImg = (dt) => { const f = [...(dt?.files || [])].find(isImg) || [...(
 document.addEventListener('paste', (e) => {
   if (curView !== 'upload') return;
   const f = pasteImg(e.clipboardData);
-  if (f) { e.preventDefault(); $('pasteBox').value = ''; handleFile(f); }
-  else if (e.target === $('pasteBox')) { setTimeout(() => { $('pasteBox').value = ''; }, 0); $('upErr').textContent = '붙여 넣은 내용에 이미지가 없어요. 보장분석표 이미지를 복사한 뒤 다시 붙여 넣어 주세요.'; $('upErr').hidden = false; }
+  if (f) { e.preventDefault(); $('pasteBox').innerHTML = ''; handleFile(f); }
+  else if ($('pasteBox').contains(e.target)) { setTimeout(() => { if (!$('pasteBox').querySelector('img')) $('pasteBox').innerHTML = ''; }, 300); $('upErr').textContent = '붙여 넣은 내용에 이미지가 없어요. 보장분석표 이미지를 복사한 뒤 다시 붙여 넣어 주세요.'; $('upErr').hidden = false; }
+});
+// 어떤 휴대폰은 붙여넣은 이미지를 파일 대신 그림으로 넣어요. 그 그림을 파일로 바꿔 읽습니다.
+$('pasteBox').addEventListener('input', async () => {
+  const img = $('pasteBox').querySelector('img'); if (!img) return;
+  try { const bl = await (await fetch(img.src)).blob(); $('pasteBox').innerHTML = ''; if (/^image\//.test(bl.type)) handleFile(new File([bl], 'paste.' + (bl.type.split('/')[1] || 'png'), { type: bl.type })); else throw 0; }
+  catch (_) { $('pasteBox').innerHTML = ''; $('upErr').textContent = '붙여 넣은 이미지를 읽지 못했어요. 이미지를 저장한 뒤 위 칸을 눌러 골라 주세요.'; $('upErr').hidden = false; }
 });
 $('pasteBtn').addEventListener('click', async () => {
   try {
     for (const it of await navigator.clipboard.read()) { const t = it.types.find((x) => /^image\//.test(x)); if (t) { const b = await it.getType(t); handleFile(new File([b], 'paste.' + (t.split('/')[1] || 'png'), { type: t })); return; } }
     $('upErr').textContent = '복사된 이미지가 없어요. 보장분석표 이미지를 먼저 복사해 주세요.'; $('upErr').hidden = false;
-  } catch (_) { $('pasteBox').focus(); $('upErr').textContent = '이 브라우저에서는 버튼으로 붙여넣기가 안 돼요. 위 칸을 길게 눌러 \'붙여넣기\'를 골라 주세요.'; $('upErr').hidden = false; }
+  } catch (_) { $('pasteBox').focus(); $('upErr').textContent = '이 브라우저에서는 버튼으로 붙여넣기가 안 돼요. 옆 칸을 길게 눌러 \'붙여넣기\'를 골라 주세요.'; $('upErr').hidden = false; }
 });
 $('demo').addEventListener('click', () => {
   state = { values: { ...DEMO }, flags: {}, crops: {}, renew: { found: true, rider: true }, contracts: [{ prem: 98000, term: 20, endAge: 55, amts: { '일반암진단': 2000, '소액암(유사암)진단': 400, '뇌출혈질환진단': 1000, '급성심근경색진단': 1000, '질병수술': 30, '상해수술': 30, '암수술': 300 } }], ra: { '급성심근경색진단': 1000 }, rn: { '급성심근경색진단': true } };
