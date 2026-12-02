@@ -186,6 +186,8 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 .tri div{background:var(--bg);border-radius:12px;padding:12px 8px;text-align:center}
 .tri span{display:block;font-size:14px;color:var(--sub);font-weight:700}.tri b{display:block;font-size:clamp(16px,5vw,20px);margin:4px 0 2px;white-space:nowrap}.tri small{display:block;font-size:12px;color:var(--sub)}
 .send #copyMsg{width:100%;margin-top:0;min-height:56px;font-size:17px;white-space:normal;padding:10px 16px}
+.ai{padding:12px 0;border-bottom:1px solid var(--line)}.ai>b{display:block;font-size:15px;margin-bottom:6px}
+.ar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ar .std{min-width:96px}.ar2{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:15px}.pp{color:var(--ok);font-weight:700}
 .howSend{margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--okbg);font-size:16px}
 .howSend ol{margin:8px 0 0;padding-left:22px}.howSend li{margin:4px 0}
 .howSend.bad{background:var(--fixbg)}
@@ -260,7 +262,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 
 <script>
 // 카톡 등 인앱 브라우저가 옛 화면을 보여 주면, 최신 판을 확인해서 한 번만 다시 불러옵니다.
-window.BUILD = '2026-12-02-4';
+window.BUILD = '2026-12-02-5';
 (function () {
   if (!/^https?:/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -864,11 +866,18 @@ function rangeFor(t, W, items) {
 }
 const basisTxt = (W) => `${W.ageSrc === 'typed' ? `만 ${W.age}세` : W.ageSrc === 'pdf' ? `보장분석표로 추정한 ${W.age}세` : '40세'}${W.sexKnown ? ` ${W.sex}성` : ' · 남녀 범위'} 기준`;
 const prLine = (r) => r ? `예상 월 <b>${fmtMan(r.lo)}~${fmtMan(r.hi)}</b>` : '이 나이는 보험료 자료가 없어 상담으로 안내해요';
+// 지금 가입한 금액(보장분석표 기준). 분석표에 없는 담보는 null
+function curOf(k) {
+  const v = (n) => state.values[n] || 0;
+  return { cancer: v('일반암진단'), cere: v('뇌혈관질환진단'), isch: v('허혈성심장질환진단'), csurg: v('암수술'), bhsurg: Math.max(v('뇌혈관질환수술'), v('허혈성심장질환수술')), s15: surg5(v), care: v('간병인사용일당') }[k] ?? null;
+}
 function initPlan() {
-  state.self = Object.fromEntries(CORE.flatMap(([, ks]) => ks).map((k) => [k, { on: false, amt: PCAT[k].d }]));
+  state.self = Object.fromEntries(CORE.flatMap(([, ks]) => ks).map((k) => [k, { on: false, amt: 0 }]));
   $('selfWrap').open = false;
-  $('selfBox').innerHTML = `<p class="std" style="margin:10px 0 0">넣고 싶은 보장을 체크하고 금액을 정해 보세요.</p>${CORE.map(([g, ks]) => `<p class="qh">${g}</p><div class="plan">${ks.map((k) => `<div class="pi"><label class="pl ck"><input type="checkbox" data-sk="${k}"><b>${esc(PCAT[k].l)}</b></label>
-      <span class="amt"><input inputmode="numeric" data-sa="${k}" value="${PCAT[k].d.toLocaleString()}" disabled aria-label="${esc(PCAT[k].l)} 가입금액"><small>${PCAT[k].unit || '만원'}</small></span><span></span></div>`).join('')}</div>`).join('')}`;
+  const u = (k) => PCAT[k].unit || '만원', cs = (k) => { const c = curOf(k); return c == null ? '분석표에 없음' : `${c.toLocaleString()}${u(k)}`; };
+  $('selfBox').innerHTML = `<p class="std" style="margin:10px 0 0">더 넣고 싶은 금액만 적으세요. 지금 가입한 금액에 더해져요.</p>${CORE.map(([g, ks]) => `<p class="qh">${g}</p><div class="plan">${ks.map((k) => `<div class="ai"><b>${esc(PCAT[k].l)}</b>
+      <div class="ar"><span class="std">지금 ${cs(k)}</span><span>+</span><span class="amt"><input inputmode="numeric" data-sa="${k}" placeholder="0" aria-label="${esc(PCAT[k].l)} 추가 금액"><small>${u(k)}</small></span></div>
+      <div class="ar2" data-row="${k}" hidden><span>= 합계 <b data-tot="${k}"></b></span><span class="pp" data-pp="${k}"></span></div></div>`).join('')}</div>`).join('')}`;
   $('sendP').textContent = `누르면 결과가 복사돼요. ${CONFIG.agent} 카톡에 붙여 넣어 주시면 건강 상태를 여쭤보고 비교설계해 드려요. 이름·보험사·증권번호는 들어가지 않아요.`;
   $('copyState').hidden = true;
   renderPlan();
@@ -889,8 +898,17 @@ function renderPlan() {
   $('typeOut').innerHTML = W.done ? `<div class="rec"><h3 style="margin-top:0">예상 심사 유형: ${W.type}</h3><p style="margin:0">${W.h.hard ? '최근 진료 내용에 따라 심사에서 더 확인할 게 있을 수 있어요. 매니저가 병력을 같이 확인해 드려요.' : TYPE_TXT[W.type]}</p>${tp.length ? `<div class="scroll"><table><tbody>${tp.map(([t, rr]) => `<tr${t === W.type ? ' style="font-weight:700"' : ''}><td>${t}${t === W.type ? ' (내 유형)' : ''}</td><td class="num">${rr ? `예상 월 ${fmtMan(rr.lo)}~${fmtMan(rr.hi)}` : '-'}</td></tr>`).join('')}</tbody></table></div><p class="std" style="margin:6px 0 0">부족분을 채울 때 유형별 예상 보험료 (20년납·100세 만기)</p>` : !ready ? '<p class="std">위에서 성별과 나이를 넣으면 유형별 보험료도 보여 드려요.</p>' : ''}</div>` : '';
   // 직접 설계
   const sel = Object.entries(state.self || {}).filter(([, x]) => x.on && x.amt > 0).map(([k, x]) => ({ k, amt: x.amt })), selP = sel.filter((x) => !PCAT[x.k].noPrem);
-  const sr = selP.length ? rangeFor(W.type, W, selP) : null;
-  $('selfPrem').innerHTML = !sel.length ? '' : !ready ? '<p class="std">위에서 성별과 나이를 넣으면 보험료가 나와요.</p>' : selP.length ? `<p class="big">${W.type} 기준 ${prLine(sr)} 더</p>${sel.some((x) => PCAT[x.k].noPrem) ? '<p class="std">간병인 일당은 보험료 자료가 없어 금액에 넣지 않았어요.</p>' : ''}` : '<p class="std">간병인 일당은 보험료 자료가 없어 상담으로 안내해 드려요.</p>';
+  const sr = selP.length ? rangeFor('건강할인', W, selP) : null;
+  const rd = (x) => x < 10 ? Math.round(x * 10) / 10 : Math.round(x);
+  Object.entries(state.self || {}).forEach(([k, x]) => {
+    const row = $('selfBox').querySelector(`[data-row="${k}"]`); if (!row) return;
+    row.hidden = !(x.amt > 0); if (row.hidden) return;
+    const c = curOf(k) || 0, un = PCAT[k].unit || '만원';
+    row.querySelector('[data-tot]').textContent = `${(c + x.amt).toLocaleString()}${un}`;
+    const r = PCAT[k].noPrem ? null : rangeFor('건강할인', W, [{ k, amt: x.amt }]);
+    row.querySelector('[data-pp]').textContent = PCAT[k].noPrem ? '보험료는 상담 안내' : r ? `보험료 월 약 +${rd(r.mid)}만원` : '';
+  });
+  $('selfPrem').innerHTML = !selP.length ? (sel.length ? '<p class="std">간병인 일당은 보험료 자료가 없어 상담으로 안내해 드려요.</p>' : '') : `<p class="subH" style="margin-top:16px">추가한 보장 예상 보험료 <span class="std">(위 보험료에 더해져요)</span></p><div class="tri">${TYPES.map(([t]) => { const r = rangeFor(t, W, selP); return `<div><span>${t}</span>${r ? `<small>월 약</small><b>+${rd(r.mid)}만원</b><small>${r.lo}~${r.hi}만원</small>` : '<small>상담 안내</small>'}</div>`; }).join('')}</div>`;
   renderMsg(W, items, sel, sr);
 }
 function renderMsg(W, items, sel, sr) {
@@ -904,7 +922,7 @@ function renderMsg(W, items, sel, sr) {
     ...((rk) => rk.length ? ['갱신형 담보', ...rk.map((n) => `- ${n}${state.ra?.[n] > 0 ? ` ${fmt(state.ra[n])}원 (전체 ${fmt(state.values[n])}원 중)` : ''}`), ''] : [])(Object.keys(state.rn || {}).filter((n) => state.rn[n] && state.values[n] && !RN_ONLY.has(n))),
     '표준보장까지 채우기', ...(items.length ? items.map((it) => `- ${PCAT[it.k].l} ${fmt(it.amt)}원 추가`) : ['- 모자란 보장 없음']), ...(items.length ? ['예상 추가 월 보험료 (' + basisTxt(W) + ')', ...TYPES.map(([t]) => { const r = rangeFor(t, W, items); return r ? `- ${t}: 약 ${r.lo}~${r.hi}만원` : `- ${t}: 상담 안내`; })] : []), '',
     '전액본인부담 암치료비: 분석표에 없음 (상담 때 확인)', '',
-    ...(sel.length ? ['더 준비하고 싶은 보장', ...sel.map((it) => `- ${PCAT[it.k].l} ${PCAT[it.k].unit ? it.amt + PCAT[it.k].unit : fmt(it.amt) + '원'}`), ...(sr ? [`예상 월 보험료: 약 ${sr.lo}~${sr.hi}만원`] : []), ''] : []),
+    ...(sel.length ? ['더 넣고 싶은 보장', ...sel.map((it) => { const un = PCAT[it.k].unit || '만원', c = curOf(it.k); return `- ${PCAT[it.k].l} ${it.amt.toLocaleString()}${un} 추가${c != null ? ` (지금 ${c.toLocaleString()} → 합계 ${(c + it.amt).toLocaleString()}${un})` : ''}`; }), ...(sr ? [`추가 예상 월 보험료(건강할인): 약 ${sr.lo}~${sr.hi}만원`] : []), ''] : []),
     '내 건강조건에 맞게 비교설계 받아보고 싶어요.'].join('\n');
   $('msg').textContent = msg; $('msg').dataset.msg = msg;
 }
@@ -914,12 +932,12 @@ function bindPlan() {
   $('hAge').addEventListener('input', renderPlan);
   $('hQs').addEventListener('change', renderPlan);
   const num = (el) => parseInt(el.value.replace(/[^0-9]/g, ''), 10) || 0;
-  $('selfBox').addEventListener('change', (e) => {
-    const t = e.target;
-    if (t.dataset.sk) { state.self[t.dataset.sk].on = t.checked; const a = $('selfBox').querySelector(`input[data-sa="${t.dataset.sk}"]`); if (a) a.disabled = !t.checked; }
-    if (t.dataset.sa) state.self[t.dataset.sa].amt = num(t);
+  $('selfBox').addEventListener('input', (e) => {
+    const t = e.target; if (!t.dataset.sa) return;
+    const n = num(t); state.self[t.dataset.sa] = { on: n > 0, amt: n };
     renderPlan();
   });
+  $('selfBox').addEventListener('focusout', (e) => { const t = e.target; if (t.dataset.sa) { const n = num(t); t.value = n ? n.toLocaleString() : ''; } });
   $('copyMsg').addEventListener('click', async () => {
     const msg = $('msg').dataset.msg; let ok = false;
     try { await navigator.clipboard.writeText(msg); ok = true; } catch (_) {
