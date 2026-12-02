@@ -262,7 +262,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 
 <script>
 // 카톡 등 인앱 브라우저가 옛 화면을 보여 주면, 최신 판을 확인해서 한 번만 다시 불러옵니다.
-window.BUILD = '2026-12-02-6';
+window.BUILD = '2026-12-02-7';
 (function () {
   if (!/^https?:/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -609,7 +609,7 @@ async function extractCrm(page, info) {
   progress('글자 인식 도구를 불러오는 중', 0.2);
   const w = await getOcr();
   await w.setParameters({ tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' });
-  const values = {}, flags = {}, crops = {}, L = info.lines, k = info.W / 2000;
+  const values = {}, flags = {}, crops = {}, np = {}, L = info.lines, k = info.W / 2000;
   const blue = L.map((l, i) => ({ l, i })).filter(({ l }) => l.n1 > l.n2 && l.n1 > 30 * k * k);
   for (let j = 0; j < blue.length; j++) {
     const { l, i } = blue[j], h = l.y1 - l.y0 + 1;
@@ -617,6 +617,13 @@ async function extractCrm(page, info) {
     const prev = L[i - 1], next = L[i + 1], mid = (l.y0 + l.y1) / 2;
     const ya = Math.max(l.y0 - h * 1.6, prev ? (prev.y1 + l.y0) / 2 : 0), yb = Math.min(l.y1 + h * 1.6, next ? (l.y1 + next.y0) / 2 : info.H);
     const lab = norm((await w.recognize(crmCrop(page, Math.max(info.lx, info.W * 0.005), info.x0 - 8 * k, ya, yb, 1.5))).data.text);
+    if (/비급여|전액본인/.test(lab)) {
+      if (/통합|전액본인|암치료비$|암치료$/.test(lab)) np.integ = true;
+      else if (/로봇|암수술/.test(lab)) np.robot = true;
+      else if (/표적|면역|항암약물/.test(lab)) np.targ = true;
+      else if (/방사선|양성자|중입자|리간드/.test(lab)) np.rad = true;
+      continue;
+    }
     const name = crmName(lab);
     if (!name) continue;
     const vc = crmCrop(page, info.x0 - 6 * k, l.xb + 12 * k, mid - h, mid + h, 2);
@@ -628,7 +635,7 @@ async function extractCrm(page, info) {
   await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '' });
   ITEMS.forEach((it) => { if (!(it.name in values)) values[it.name] = 0; });
   progress('정리하는 중', 1);
-  return { values, flags, crops, renew: {}, renewAmt: {}, contracts: [], missing: 0, crm: true };
+  return { values, flags, crops, renew: {}, renewAmt: {}, contracts: [], missing: 0, crm: true, nonpay: np };
 }
 window.__detectCrm = detectCrm;
 async function extract(file) {
@@ -746,7 +753,7 @@ const TIP = {
   유사암: '갑상선암·제자리암처럼 가벼운 암이에요. 보통 일반암보다 적게 받아요.',
   '1~5종 수술비': '수술 크기에 따라 1종(작은 수술)~5종(큰 수술)으로 나눠, 클수록 더 받는 수술비예요.',
   후유장해: '다치거나 병을 앓은 뒤 몸에 장해가 남으면, 그 정도에 따라 받는 보장이에요.',
-  전액본인부담: '건강보험이 안 돼서 환자가 전부 내는 암 치료비(비급여 항암제 등)를 보장해요.',
+  전액본인부담: '건강보험이 안 돼서 전부 내가 내는 암 치료(표적·면역항암제, 로봇수술 등)를 함께 보장하는 비급여 암치료비예요.',
   갱신형: '몇 년마다 보험료를 다시 계산해서, 갱신할 때 보험료가 오를 수 있는 보장이에요.',
 };
 const tip = (k) => `<button type="button" class="tip" aria-label="${k} 설명" aria-expanded="false">?</button><span class="tipx" hidden>${TIP[k]}</span>`;
@@ -783,6 +790,14 @@ function renderCheck(note) {
   });
 }
 
+// 전액본인부담(비급여) 암치료비: 표적항암·로봇수술 등을 함께 보장하는 통합 비급여 암치료비가 있어야 있음.
+// 방사선 하나처럼 일부만 있으면 보완. 팀봇 이미지가 아니면(토스 PDF 등) 분석표에 없어 '확인'.
+function nonpayVerdict() {
+  const n = state.nonpay; if (!n) return { v: '확인', cls: '없음', why: '보장분석표에 나오지 않아서 상담 때 확인해 드려요.' };
+  if (n.integ || (n.robot && n.targ)) return { v: '있음', cls: '있음', why: '표적항암·로봇수술 같은 비급여 암치료를 함께 보장하고 있어요.' };
+  if (n.robot || n.targ || n.rad) return { v: '보완', cls: '보완', why: `${[n.robot && '로봇수술', n.targ && '표적항암', n.rad && '방사선'].filter(Boolean).join('·')}만 있어요. 표적항암·로봇수술 등을 함께 보장하는 통합 비급여 암치료비가 있으면 좋아요.` };
+  return { v: '없음', cls: '없음', why: '표적항암·로봇수술 같은 비급여 암치료비 보장이 없어요.' };
+}
 function renderResult() {
   const v = (n) => state.values[n] || 0;
   const ess = essentials(v);
@@ -795,7 +810,7 @@ function renderResult() {
   const STD = { 암: CONFIG.std.cancer, 뇌: CONFIG.std.cere, 심장: CONFIG.std.heart, 수술비: CONFIG.std.surg15 };
   const fill = (r) => r.verdict === '있음' ? 1 : r.verdict === '없음' ? 0 : r.verdict === '보완' ? 0.5 : Math.max(0.06, Math.min(1, (r.amt || 0) / STD[r.name]));
   $('bars').innerHTML = ess.map((r) => `<div class="br"><span class="bl">${r.name}</span><span class="bt"><i style="width:${Math.round(fill(r) * 100)}%;background:${VCOLOR[r.verdict]}"></i></span><span class="v v-${r.verdict}">${r.verdict}</span></div>`).join('')
-    + `<div class="br"><span class="bl">전액본인부담<br>암치료비${tip('전액본인부담')}</span><span class="bt"></span><span class="v v-없음">확인</span></div><p class="std" style="margin:4px 0 0">전액본인부담 암치료비는 보장분석표에 나오지 않아서 상담 때 확인해 드려요.</p>`;
+    + ((np) => `<div class="br"><span class="bl">전액본인부담<br>암치료비${tip('전액본인부담')}</span><span class="bt"><i style="width:${np.v === '있음' ? 100 : np.v === '보완' ? 50 : 0}%;background:${VCOLOR[np.cls]}"></i></span><span class="v v-${np.cls}">${np.v}</span></div><p class="std" style="margin:4px 0 0">${np.why}</p>`)(nonpayVerdict());
   const RN = { 실손: [], 수술비: ['질병1-5종수술','질병수술'], 암: ['일반암진단'], 뇌: ['뇌혈관질환진단','뇌졸중질환진단','뇌출혈질환진단'], 심장: ['허혈성심장질환진단','급성심근경색진단'], 간병인: ['간병인사용일당','간병인지원일당','간병인비용지원','간호간병통합서비스사용일당'] };
   const RA = state.ra || {}, rnAmt = (n) => RA[n] > 0 ? RA[n] : 0;
   ess.forEach((r) => { const ns = RN[r.name].filter((n) => state.rn?.[n] && v(n) > 0); r.rn = ns.length > 0; r.rnA = ns.reduce((a, n) => a + rnAmt(n), 0); });
@@ -1018,7 +1033,7 @@ function renderMsg(W, items, sel, sr) {
     ...((pcs) => pcs.length ? ['보험료 점검 (건강보장 담보 기준)', ...pcs.map(({ i, p }) => `- 계약 ${i + 1} (가입 ${p.age}세 · ${p.term}년납): 월 ${p.prem.toLocaleString()}원 / 같은 보장 지금 약 ${p.lo}~${p.hi}만원${p.high ? ' → 비싼 편' : ''}`), ''] : [])((state.contracts || []).map((ct, i) => ({ i, p: premCheck(ct) })).filter((x) => x.p)),
     ...((rk) => rk.length ? ['갱신형 담보', ...rk.map((n) => `- ${n}${state.ra?.[n] > 0 ? ` ${fmt(state.ra[n])}원 (전체 ${fmt(state.values[n])}원 중)` : ''}`), ''] : [])(Object.keys(state.rn || {}).filter((n) => state.rn[n] && state.values[n] && !RN_ONLY.has(n))),
     '표준보장까지 채우기', ...(items.length ? items.map((it) => `- ${PCAT[it.k].l} ${fmt(it.amt)}원 추가`) : ['- 모자란 보장 없음']), ...(items.length ? ['예상 추가 월 보험료 (' + basisTxt(W) + ')', ...TYPES.map(([t]) => { const r = rangeFor(t, W, items); return r ? `- ${t}: 약 ${r.lo}~${r.hi}만원` : `- ${t}: 상담 안내`; })] : []), '',
-    '전액본인부담 암치료비: 분석표에 없음 (상담 때 확인)', '',
+    ((np) => `전액본인부담(비급여) 암치료비: ${np.v === '확인' ? '분석표에 없음 (상담 때 확인)' : np.v}`)(nonpayVerdict()), '',
     ...(sel.length ? ['더 넣고 싶은 보장', ...sel.map((it) => { const un = PCAT[it.k].unit || '만원', c = curOf(it.k); return `- ${PCAT[it.k].l} ${it.amt.toLocaleString()}${un} 추가${c != null ? ` (지금 ${c.toLocaleString()} → 합계 ${(c + it.amt).toLocaleString()}${un})` : ''}`; }), ...(sr ? [`추가 예상 월 보험료(건강할인): 약 ${sr.lo}~${sr.hi}만원`] : []), ''] : []),
     '내 건강조건에 맞게 비교설계 받아보고 싶어요.'].join('\n');
   $('msg').textContent = msg; $('msg').dataset.msg = msg;
@@ -1066,7 +1081,7 @@ async function handleFile(file) {
   show('work');
   try {
     const r = await extract(file);
-    state = { values: r.values, flags: r.flags, crops: r.crops, renew: r.renew, contracts: r.contracts || [], ra: r.renewAmt || {}, rn: Object.fromEntries(Object.keys(r.renewAmt || {}).filter((n) => !RN_ONLY.has(n)).map((n) => [n, true])) };
+    state = { values: r.values, flags: r.flags, crops: r.crops, renew: r.renew, contracts: r.contracts || [], ra: r.renewAmt || {}, rn: Object.fromEntries(Object.keys(r.renewAmt || {}).filter((n) => !RN_ONLY.has(n)).map((n) => [n, true])) , nonpay: r.nonpay || null};
     const nf = Object.keys(r.flags).length;
     openResult(nf ? `노란 칸 ${nf}개는 흐릿하게 읽혔어요. 꼭 확인해 주세요.` : '');
   } catch (e) {
