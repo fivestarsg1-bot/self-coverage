@@ -229,7 +229,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
     <button type="button" class="back" data-back="upload">다른 파일 올리기</button>
     <h2>내 보장 진단</h2>
     <p class="lead" id="resMsg"></p>
-    <p class="remo" id="remo" hidden></p><p class="std" id="unread" hidden></p>
+    <p class="remo" id="remo" hidden></p><p class="remo" id="expiry" hidden></p><p class="std" id="unread" hidden></p>
     <div class="tally" id="tally" hidden></div><div class="legend" id="legend" hidden></div>
     <p class="barsH"><span class="lg"><i class="bnow"></i>지금 있음</span><span class="lg"><i class="badd"></i>채우면 추가 <span class="std">(표준보장<button type="button" class="tip" aria-label="표준보장 설명">?</button><span class="tipx" hidden>이 정도는 준비해 두길 권하는 기준 금액이에요. 암 5천만원, 뇌·심장 각 1천만원, 수술비(5종) 500만원.</span>까지)</span></span></p>
     <div class="bars" id="bars"></div>
@@ -266,7 +266,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 
 <script>
 // 카톡 등 인앱 브라우저가 옛 화면을 보여 주면, 최신 판을 확인해서 한 번만 다시 불러옵니다.
-window.BUILD = '2026-12-02-13';
+window.BUILD = '2026-12-02-14';
 (function () {
   if (!/^https?:/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -642,9 +642,11 @@ async function extractCrm(page, info) {
   const head = { badge: {}, prem: 0, unread: 0 };
   try {
     const ht = (await w.recognize(crmCrop(page, 0, info.W, 0, Math.min(info.H * 0.1, L[0].y0), 1))).data.text.replace(/[ \t]+/g, ' ');
+    const tt = (await w.recognize(crmCrop(page, 0, info.W, info.H * 0.04, info.H * 0.25, 1))).data.text;
     for (const [, k, vv] of ht.matchAll(/(실손|암|뇌|심장|간병인)\s*(있음|보완|없음|부족)/g)) head.badge[k] = vv;
     const pm = ht.replace(/\s/g, '').match(/보험료합계([\d,]{5,9})원?/); if (pm) head.prem = parseInt(pm[1].replace(/,/g, ''), 10) || 0;
     const um = ht.replace(/\s/g, '').match(/읽지못한계약(\d+)건/); if (um) head.unread = +um[1];
+    head.mat = [...tt.replace(/\s/g, '').matchAll(/(\d{2,3})세만기/g)].map((m) => +m[1]).filter((a) => a > 15 && a <= 110);
   } catch (_) {}
   await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '' });
   ITEMS.forEach((it) => { if (!(it.name in values)) values[it.name] = 0; });
@@ -730,17 +732,20 @@ async function extract(file) {
         const top = seps[i].end + 2, bot = seps[i + 1].start - 2; if (bot - top < 15 * k) continue;
         const lab = (await w.recognize(cellCanvas(page, L, W, Math.round(c3 + 3 * k), Math.round(c4 - 3 * k), top, bot, false, 2).canvas)).data.text.replace(/\s/g, '');
         // 계약별 보험료 정보(보험사·상품 이름은 저장하지 않고 실손 여부만 봅니다)
-        const fld = (/^월.{0,2}보험[료류]/.test(lab) || (lab.length <= 6 && /보험[료류]$/.test(lab) && !/^(기|잔|찬|총|종)/.test(lab))) ? 'prem' : /입주기|입기간/.test(lab) ? 'term' : /종료/.test(lab) ? 'end' : /^보험명/.test(lab) ? 'name' : /입여부/.test(lab) ? 'pay' : /^계약일/.test(lab) ? 'date' : null;
+        const fld = (/^월.{0,2}보험[료류]/.test(lab) || (lab.length <= 6 && /보험[료류]$/.test(lab) && !/^(기|잔|찬|총|종)/.test(lab))) ? 'prem' : /입주기|입기간/.test(lab) ? 'term' : /종료/.test(lab) ? 'end' : /^보험명/.test(lab) ? 'name' : /입여부/.test(lab) ? 'pay' : /^계약일/.test(lab) ? 'date' : /만기/.test(lab) ? 'mat' : null;
+        if (fld === 'name') await w.setParameters({ tessedit_pageseg_mode: '6' });
         if (fld) for (const [j, [x0, x1]] of (r.ccols || []).entries()) {
           const t = (await w.recognize(cellCanvas(page, L, W, x0, x1, top, bot, false, 2).canvas)).data.text.replace(/\s/g, '');
           const o = cInfo[j] = cInfo[j] || {};
           if (fld === 'prem') { const d = t.replace(/[^0-9]/g, ''); if (d) o.prem = parseInt(d, 10); }
           else if (fld === 'term') { const m = t.match(/(\d+)\D*$/); if (m && +m[1] > 0 && +m[1] <= 40) o.term = +m[1]; }
           else if (fld === 'end') { const m = t.split('/').pop().match(/(\d+)/); if (m && +m[1] > 15 && +m[1] <= 110) o.endAge = +m[1]; }
-          else if (fld === 'name') o.sil = /실손|의료비/.test(t);
+          else if (fld === 'name') { o.sil = /실손|의료비/.test(t); o.ci = /CI|(^|[^나])이보험|종신|증신/.test(t); }  // OCR이 CI를 '이'로 읽기도 해요
+          else if (fld === 'mat') { const m = t.split('/').pop().match(/(\d+)/), y = t.match(/^(20\d\d)/); if (m && +m[1] > 15 && +m[1] <= 110) o.matAge = +m[1]; if (y) o.matYear = +y[1]; }
           else if (fld === 'pay') o.paying = !/완납|납입완료/.test(t);
           else if (fld === 'date') { const m = t.match(/(19|20)\d\d/); if (m) o.year = +m[0]; }
         }
+        if (fld === 'name') await w.setParameters({ tessedit_pageseg_mode: '7' });
         if (!/갱신/.test(lab)) continue;
         const val = (await w.recognize(cellCanvas(page, L, W, Math.round(c4 + 3 * k), Math.round(W * 0.92), top, bot, false, 2).canvas)).data.text.replace(/\s/g, '');
         renew.found = true;
@@ -756,7 +761,7 @@ async function extract(file) {
   Object.keys(renewAmt).forEach((n) => { if (renewAmt[n] > values[n]) renewAmt[n] = -1; });
   // 합계 칸을 잘못 읽었을 수 있으면(확인 필요) 계약별 금액의 합으로 바꿔 둡니다.
   Object.keys(flags).forEach((n) => { if (!PKEY[n]) return; const sum = cAmt.reduce((t, o) => t + ((o && o[n]) || 0), 0); if (sum > 0) values[n] = sum; });
-  const contracts = cInfo.map((o, j) => ({ ...o, amts: cAmt[j] || {} })).filter((o) => o && o.prem);
+  const contracts = cInfo.map((o, j) => ({ ...o, amts: cAmt[j] || {} })).filter((o) => o && (o.prem || o.matAge));
   return { values, flags, crops, renew, renewAmt, contracts, missing: missing.length };
 }
 
@@ -818,9 +823,20 @@ const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; retur
 const nowPrem = () => state.head?.prem || (state.contracts || []).filter((o) => o.paying !== false).reduce((t, o) => t + (o.prem || 0), 0);
 const man1 = (won) => { const m = won / 10000; return `${m < 10 ? Math.round(m * 10) / 10 : Math.round(m * 10) / 10}만원`; };
 // 상황별 한 줄 코멘트 (해지 권유 없이, 비교·확인만 안내). 기준: 빈 필수 보장 수 g(7가지 중), 지금 월 보험료 P
-//  g=0 → 잘 준비됨 / g≥3이고 (P≥10만 또는 같은 보장 대비 비싼 계약) → 지금 보험까지 함께 비교
+//  g=0 → 잘 준비됨 / g≥3이고 (P≥10만 또는 보험료 점검 필요 계약) → 지금 보험까지 함께 비교
 //  아예 없는 보장 5개 이상 → 기본부터 새로 / 그 밖 → 필요한 것만 더하기
-//  + 비싼 계약이 있으면 보험료 점검 한 줄, 갱신형 담보 3개 이상이면 갱신 안내 한 줄
+//  + 보험료 점검 필요 계약이 있으면 한 줄, 갱신형 담보 3개 이상이면 갱신 안내 한 줄
+// 곧 끝나는 계약: 나이를 알면 5년 안에(또는 이미) 만기, 모르면 30세 이하 만기(어린이 보험 등)
+function expiryInfo(W) {
+  const Y = new Date().getFullYear(), age = W && W.ageSrc !== 'default' ? W.age : null, hits = [];
+  (state.contracts || []).forEach((o) => { if (o.matYear && o.matAge && o.matAge < 100) hits.push({ m: o.matAge, left: o.matYear - Y }); });
+  (state.head?.mat || []).forEach((m) => { if (m < 100) hits.push({ m, left: age != null ? m - age : m <= 30 ? 0 : 99 }); });
+  const h = hits.filter((x) => x.left <= 3).sort((a, b) => a.left - b.left)[0];
+  if (!h) return null;
+  const past = h.left < 0 || (age != null && !(state.contracts || []).some((o) => o.matAge === h.m) && age >= h.m);
+  return { past, t: past ? `${h.m}세 만기 보험이 있어요. 이미 끝났을 수 있으니, 보장이 비지 않게 지금 확인해 보세요.` : `${h.m}세에 끝나는 보험이 있어요. 끝나면 그 보장이 없어지니 미리 준비해 두는 게 좋아요.`,
+    msg: `${h.m}세 만기 계약 있음 (${past ? '이미 끝났을 수 있음' : '곧 끝남'})` };
+}
 function commentInfo() {
   const v = (n) => state.values[n] || 0, ess = essentials(v), np = nonpayVerdict();
   const g = ess.filter((r) => r.verdict !== '있음').length + (np.v === '없음' || np.v === '보완' ? 1 : 0), P = nowPrem();
@@ -831,7 +847,7 @@ function commentInfo() {
     : g >= 3 && (P >= 100000 || high) ? { t: `${pt}필수 보장 중 ${g}가지가 아직 부족해요. 따로 더하기보다 지금 보험까지 함께 비교해 보는 게 유리할 수 있어요.`, m: '지금 보험까지 함께 비교받고 싶어요.' }
     : empty >= 5 ? { t: '필수 보장이 대부분 비어 있어요. 기본 보장부터 새로 준비하는 게 좋아요.', m: '기본 보장부터 새로 준비하고 싶어요.' }
     : { t: g <= 2 ? `필수 보장이 대부분 준비돼 있어요. 부족한 ${g}가지만 더하면 돼요.` : `부족한 ${g}가지를 채우면 돼요.`, m: '부족한 보장만 더하고 싶어요.' };
-  if (high && !(g >= 3)) { c.t += ' 같은 보장을 지금 준비할 때보다 보험료가 높은 계약이 있어요. 보험료 점검도 함께 받아 보세요.'; c.m += ' 지금 보험료가 적정한지도 확인받고 싶어요.'; }
+  if (high && !(g >= 3)) { c.t += ' 보장에 비해 보험료 점검이 필요해 보이는 계약이 있어요.'; c.m += ' 지금 보험료가 적정한지도 확인받고 싶어요.'; }
   if (rnN >= 3) { c.t += ` 갱신형 담보가 ${rnN}개라 갱신 때 보험료가 오를 수 있어요.`; c.m += ' 갱신형 보험료도 같이 봐 주세요.'; }
   return c;
 }
@@ -850,7 +866,7 @@ function renderResult() {
   const STD = { 암: CONFIG.std.cancer, 뇌: CONFIG.std.cere, 심장: CONFIG.std.heart, 수술비: CONFIG.std.surg15 };
   const fill = (r) => r.verdict === '있음' ? 1 : r.verdict === '없음' ? 0 : r.verdict === '보완' ? 0.5 : Math.max(0.06, Math.min(1, (r.amt || 0) / STD[r.name]));
   const bar = (f) => { const p = Math.round(f * 100); return `<span class="bt">${p ? `<i class="bnow" style="width:${p}%"></i>` : ''}${p < 100 ? `<i class="badd" style="width:${100 - p}%"></i>` : ''}</span>`; };
-  $('bars').innerHTML = ess.map((r) => `<div class="br"><span class="bl">${r.name}</span>${bar(fill(r))}<span class="v v-${r.verdict}">${r.verdict}</span></div>`).join('')
+  $('bars').innerHTML = ess.map((r) => `<div class="br"><span class="bl">${r.name}</span>${bar(fill(r))}<span class="v v-${r.verdict}">${r.verdict}</span></div>${r.name === '실손' && r.verdict === '보완' ? `<p class="std" style="margin:-2px 0 6px">${r.why.split('.')[0]}</p>` : ''}`).join('')
     + `<div class="br"><span class="bl">비급여<br>암치료비${tip('전액본인부담')}</span>${npKnown ? bar(npv.v === '있음' ? 1 : npv.v === '보완' ? 0.5 : 0) : '<span class="bt"></span>'}<span class="v v-${npv.cls}">${npv.v}</span></div>${npv.v === '있음' ? '' : `<p class="std" style="margin:4px 0 0">${npv.why}</p>`}`;
   const RN = { 실손: [], 수술비: ['질병1-5종수술','질병수술'], 암: ['일반암진단'], 뇌: ['뇌혈관질환진단','뇌졸중질환진단','뇌출혈질환진단'], 심장: ['허혈성심장질환진단','급성심근경색진단'], 간병인: ['간병인사용일당','간병인지원일당','간병인비용지원','간호간병통합서비스사용일당'] };
   const RA = state.ra || {}, rnAmt = (n) => RA[n] > 0 ? RA[n] : 0;
@@ -861,9 +877,9 @@ function renderResult() {
     <details class="need"><summary>갱신형은 왜 주의해야 하나요?</summary><p>갱신형은 정해진 기간(예: 10년·20년)마다 그때 나이와 보험사 손해율을 반영해 보험료를 다시 계산해요. 그래서 처음에는 싸 보여도 갱신할 때마다 보험료가 오를 수 있어요.</p><p>나이가 들수록 아플 가능성이 커지는 보장일수록 갱신 때 오르는 폭이 커질 수 있고, 소득이 줄어드는 은퇴 후에는 보험료 부담 때문에 유지가 어려워질 수 있어요. 보험료를 못 내 해지하면, 정작 보장이 가장 필요한 나이에 보장이 사라져요.</p><p class="stdl">표준보장: 암·뇌·심장처럼 오래 필요한 보장은 가능하면 비갱신형으로 준비해요. 실손·일상배상책임은 원래 갱신형으로만 나와서 여기서는 따지지 않아요.</p></details></div>` : '';
   const pcs = (state.contracts || []).map((ct, i) => ({ i, p: premCheck(ct) })).filter((x) => x.p);
   const anyHigh = pcs.some((x) => x.p.high);
-  const premCard = pcs.length ? `<div class="ec premcard"><div class="eh"><div><b>지금 내는 보험료</b><span class="why">${anyHigh ? '같은 건강보장을 지금 준비할 때보다 보험료가 비싼 계약이 있어요. 한 번 점검받아 보세요.' : '건강보장 담보 기준으로 보면 보험료가 크게 비싸지 않아요.'}</span></div><span></span><span class="v ${anyHigh ? 'v-부족' : 'v-있음'}">${anyHigh ? '비싼 편' : '보통'}</span></div>
-    <div class="scroll"><table><tbody>${pcs.map(({ i, p }) => `<tr><td>계약 ${i + 1} <span class="std">(가입 ${p.age}세 · ${p.term}년납)</span></td><td class="num">월 ${p.prem.toLocaleString()}원<br><span class="std">같은 보장 지금 예상 ${p.lo}~${p.hi}만원</span>${p.high ? '<br><b style="color:var(--low)">비싼 편</b>' : ''}</td></tr>`).join('')}</tbody></table></div>
-    <details class="need"><summary>어떻게 비교했나요?</summary><p>계약마다 들어 있는 암·뇌·심장 진단비, 수술비, 입원일당 같은 건강보장 담보만 골라서, 가입하셨던 나이에 지금 판매되는 상품으로 준비하면 보험료가 얼마인지 여러 보험사 자료로 다시 계산했어요. 사망 보장, 실손, 운전자처럼 건강보장이 아닌 담보는 비교에서 뺐어요.</p><p>지금 내는 보험료가 그 범위보다 20% 넘게 높으면 '비싼 편'으로 표시해요. 납입기간이 20년이 아니면 그만큼 보정한 참고 값이에요. 정확한 비교는 매니저와 점검하면서 확인해요.</p></details></div>` : '';
+  const premCard = pcs.length ? `<div class="ec premcard"><div class="eh"><div><b>지금 내는 보험료</b><span class="why">${anyHigh ? '보장에 비해 보험료 점검이 필요해 보이는 계약이 있어요. 한 번 점검받아 보세요.' : '건강보장 담보 기준으로 보면 보험료가 크게 비싸지 않아요.'}</span></div><span></span><span class="v ${anyHigh ? 'v-부족' : 'v-있음'}">${anyHigh ? '점검 필요' : '보통'}</span></div>
+    <div class="scroll"><table><tbody>${pcs.map(({ i, p }) => `<tr><td>계약 ${i + 1} <span class="std">(가입 ${p.age}세 · ${p.term}년납)</span></td><td class="num">월 ${p.prem.toLocaleString()}원<br><span class="std">${p.ci ? 'CI·종신 보장이 함께 있어 단순 비교는 어려워요' : `같은 보장 지금 예상 ${p.lo}~${p.hi}만원`}</span>${p.high ? '<br><b style="color:var(--low)">보험료 점검 필요</b>' : ''}</td></tr>`).join('')}</tbody></table></div>
+    <details class="need"><summary>어떻게 비교했나요?</summary><p>계약마다 들어 있는 암·뇌·심장 진단비, 수술비, 입원일당 같은 건강보장 담보만 골라서, 가입하셨던 나이에 지금 판매되는 상품으로 준비하면 보험료가 얼마인지 여러 보험사 자료로 다시 계산했어요. 사망 보장, 실손, 운전자처럼 건강보장이 아닌 담보는 비교에서 뺐어요.</p><p>지금 내는 보험료가 그 범위보다 20% 넘게 높으면 '점검 필요'로 표시해요. CI·종신 보험은 사망·CI 보장이 함께 있어 금액은 보여 드리지 않아요. 납입기간이 20년이 아니면 그만큼 보정한 참고 값이에요. 정확한 비교는 매니저와 점검하면서 확인해요.</p></details></div>` : '';
   $('resBody').innerHTML = premCard + rnCard;
 }
 
@@ -975,7 +991,7 @@ function premCheck(ct) {
   if (!rs.length) return null;
   const lo = Math.min(...rs.map((x) => x.lo)) * f, hi = Math.max(...rs.map((x) => x.hi)) * f, now = ct.prem / 10000;
   const rd = (x) => x < 10 ? Math.round(x * 10) / 10 : Math.round(x);
-  return { age: ct.endAge - ct.term, term: ct.term, prem: ct.prem, now, lo: rd(lo), hi: rd(hi), high: now > hi * 1.2, ratio: hi ? now / hi : 0, n: items.length };
+  return { ci: !!ct.ci, age: ct.endAge - ct.term, term: ct.term, prem: ct.prem, now, lo: rd(lo), hi: rd(hi), high: now > hi * 1.2, ratio: hi ? now / hi : 0, n: items.length };
 }
 // 필수 보장 부족분 → 표준보장까지 채우는 기본 플랜
 function basePlan() {
@@ -1039,7 +1055,9 @@ function initPlan() {
   renderPlan();
 }
 function renderPlan() {
-  const W = who(), bp = basePlan(), v = (n) => state.values[n] || 0;
+  const W = who(), ex = expiryInfo(W);
+  $('expiry').textContent = ex ? ex.t : ''; $('expiry').hidden = !ex;
+  const bp = basePlan(), v = (n) => state.values[n] || 0;
   const ess = essentials(v), extra = ess.filter((r) => r.verdict !== '있음' && r.name === '실손');
   const items = bp.items, ready = true;
   $('gapList').innerHTML = items.length || extra.length ? `<ul class="gl">${items.map((it) => `<li><b>${esc(PCAT[it.k].l)}</b>${tipFor(PCAT[it.k].l)} ${it.k === 'care' ? `(사용일당 ${it.amt}만·간호간병통합 7만·요양병원 5만)` : `${fmt(it.amt)}원`} 더 <span class="std">${esc(it.why)}</span></li>`).join('')}${extra.map((r) => `<li><b>${r.name}</b> ${r.name === '실손' ? (r.verdict === '보완' ? '빠진 쪽(질병/상해) 실손 준비' : '가입 필요') : '간병인 일당 준비'} <span class="std">보험료는 상담 안내</span></li>`).join('')}</ul>` : '<p class="std">표준보장보다 모자란 보장이 없어요. 더 준비하고 싶은 보장은 아래에서 직접 설계해 볼 수 있어요.</p>';
@@ -1075,10 +1093,10 @@ function renderMsg(W, items, sel, sr) {
   const gr = items.length ? rangeFor(W.type, W, items) : null;
   const msg = [`[1분 보장 셀프체크 결과] ${CONFIG.agent}님께`, '', [W.sex ? `${W.sex}성` : '', W.ageSrc === 'typed' ? `만 ${W.age}세` : W.ageSrc === 'pdf' ? `약 ${W.age}세(분석표 추정)` : '', prem ? `지금 월 보험료 ${prem.toLocaleString()}원` : ''].filter(Boolean).join(' · ') || '(성별·나이 미입력)', '',
     '필수 보장', ...ess.map((r) => { const T = { 암: CONFIG.std.cancer, 뇌: CONFIG.std.cere, 심장: CONFIG.std.heart, 수술비: CONFIG.std.surg15 }[r.name], nar = r.verdict === '보완' ? { 뇌: '뇌졸중·뇌출혈 ', 심장: '급성심근경색 ', 수술비: '기본 질병 수술비 ' }[r.name] || '' : ''; return `- ${r.name}: ${r.verdict}${r.amt ? ` (지금 ${nar}${fmt(r.amt)}원${T ? ` / 표준보장 ${{ 암: '일반암', 뇌: '뇌혈관', 심장: '허혈성', 수술비: '5종 수술비' }[r.name]} ${fmt(T)}원` : ''})` : ''}${r.tag ? ` · ${r.tag}` : ''}`; }), '',
-    ...((pcs) => pcs.length ? ['보험료 점검 (건강보장 담보 기준)', ...pcs.map(({ i, p }) => `- 계약 ${i + 1} (가입 ${p.age}세 · ${p.term}년납): 월 ${p.prem.toLocaleString()}원 / 같은 보장 지금 약 ${p.lo}~${p.hi}만원${p.high ? ' → 비싼 편' : ''}`), ''] : [])((state.contracts || []).map((ct, i) => ({ i, p: premCheck(ct) })).filter((x) => x.p)),
+    ...((pcs) => pcs.length ? ['보험료 점검 (건강보장 담보 기준)', ...pcs.map(({ i, p }) => `- 계약 ${i + 1} (가입 ${p.age}세 · ${p.term}년납): 월 ${p.prem.toLocaleString()}원 / ${p.ci ? 'CI·종신 보장 포함 (단순 비교 어려움)' : `같은 보장 지금 약 ${p.lo}~${p.hi}만원`}${p.high ? ' → 보장에 비해 보험료 점검이 필요해 보여요' : ''}`), ''] : [])((state.contracts || []).map((ct, i) => ({ i, p: premCheck(ct) })).filter((x) => x.p)),
     ...((rk) => rk.length ? ['갱신형 담보', ...rk.map((n) => `- ${n}${state.ra?.[n] > 0 ? ` ${fmt(state.ra[n])}원 (전체 ${fmt(state.values[n])}원 중)` : ''}`), ''] : [])(Object.keys(state.rn || {}).filter((n) => state.rn[n] && state.values[n] && !RN_ONLY.has(n))),
     '표준보장까지 채우기', ...(items.length ? items.map((it) => `- ${PCAT[it.k].l} ${it.k === 'care' ? `(사용일당 ${it.amt}만·간호간병통합 7만·요양병원 5만)` : `${fmt(it.amt)}원`} 추가`) : ['- 모자란 보장 없음']), ...(items.length ? ['예상 추가 월 보험료 (' + basisTxt(W) + ')', ...TYPES.map(([t]) => { const r = rangeFor(t, W, items); return r ? `- ${t}: 약 ${r.lo === r.hi ? r.lo : `${r.lo}~${r.hi}`}만원` : `- ${t}: 상담 안내`; })] : []), '',
-    ((np) => `전액본인부담(비급여) 암치료비: ${np.v === '확인' ? '분석표에 없음 (상담 때 확인)' : np.v}`)(nonpayVerdict()), ...(un ? [`금액이 안 나온 계약 ${un}건 (상담 때 확인)`] : []), '',
+    ((np) => `전액본인부담(비급여) 암치료비: ${np.v === '확인' ? '분석표에 없음 (상담 때 확인)' : np.v}`)(nonpayVerdict()), ...(un ? [`금액이 안 나온 계약 ${un}건 (상담 때 확인)`] : []), ...((ex) => ex ? [ex.msg] : [])(expiryInfo(W)), '',
     ...(sel.length ? ['더 넣고 싶은 보장', ...sel.map((it) => { const un = PCAT[it.k].unit || '만원', c = curOf(it.k); return `- ${PCAT[it.k].l} ${it.amt.toLocaleString()}${un} 추가${c != null ? ` (지금 ${c.toLocaleString()} → 합계 ${(c + it.amt).toLocaleString()}${un})` : ''}`; }), ...(sr ? [`추가 예상 월 보험료(건강할인): 약 ${sr.lo}~${sr.hi}만원`] : []), ''] : []),
     cm.m, '내 건강조건에 맞게 비교설계 받아보고 싶어요.'].join('\n');
   $('msg').textContent = msg; $('msg').dataset.msg = msg;
