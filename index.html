@@ -264,7 +264,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 
 <script>
 // 카톡 등 인앱 브라우저가 옛 화면을 보여 주면, 최신 판을 확인해서 한 번만 다시 불러옵니다.
-window.BUILD = '2026-12-02-8';
+window.BUILD = '2026-12-02-9';
 (function () {
   if (!/^https?:/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -1007,7 +1007,7 @@ function renderPlan() {
   if (items.length && ready) {
     const rd = (x) => x < 10 ? Math.round(x * 10) / 10 : Math.round(x);
     gp = `<div class="tri">${TYPES.map(([t]) => { const r = rangeFor(t, W, items); return `<div><span>${t}</span>${r ? `<small>월 약</small><b>${rd((r.lo + r.hi) / 2)}만원</b><small>${r.lo}~${r.hi}만원</small>` : '<small>상담 안내</small>'}</div>`; }).join('')}</div>
-      <p class="std" style="margin:8px 0 0">건강 상태에 따라 셋 중 하나로 정해져요. ${basisTxt(W)} · 실제 보험료는 심사 후 확정${extra.length ? ` · ${extra.map((r) => r.name).join('·')}은 상담 안내` : ''}</p>`;
+      <p class="std" style="margin:8px 0 0">건강 상태에 따라 셋 중 하나로 정해져요. ${basisTxt(W)} · 실제 보험료는 심사 후 확정${(() => { const c = [...extra.filter((r) => r.name !== '실손').map((r) => r.name), ...(nonpayVerdict().v !== '있음' ? ['비급여 암치료비'] : [])]; return c.length ? ` · ${c.join('·')}는 상담 안내` : ''; })()}</p>`;
   } else gp = '<p class="std">표준보장보다 부족한 진단비·수술비가 없어요.</p>';
   $('quickPrem').innerHTML = gp;
   const tp = items.length ? TYPES.map(([t]) => [t, rangeFor(t, W, items)]) : [];
