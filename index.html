@@ -264,7 +264,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 
 <script>
 // 카톡 등 인앱 브라우저가 옛 화면을 보여 주면, 최신 판을 확인해서 한 번만 다시 불러옵니다.
-window.BUILD = '2026-12-02-10';
+window.BUILD = '2026-12-02-11';
 (function () {
   if (!/^https?:/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -949,7 +949,7 @@ function basePlan() {
   if (by.심장.verdict !== '있음') items.push({ k: 'isch', amt: Math.max(0, S.heart - v('허혈성심장질환진단')), why: `지금 ${v('허혈성심장질환진단') ? fmt(v('허혈성심장질환진단')) + '원' : '0원'} → 표준보장 ${fmt(S.heart)}원` });
   const s15 = surg5(v);
   if (s15 < S.surg15) items.push({ k: 's15', amt: S.surg15 - s15, why: `지금 ${s15 ? fmt(s15) + '원' : '0원'} → 표준보장 5종 기준 ${fmt(S.surg15)}원` });
-  if (by.간병인.verdict !== '있음') items.push({ k: 'care', amt: S.care, why: `지금 ${by.간병인.verdict === '보완' ? '간호간병통합만' : '없음'} → 하루 ${S.care}만원` });
+  if (by.간병인.verdict !== '있음') items.push({ k: 'care', amt: S.care, why: `지금 ${by.간병인.verdict === '보완' ? '간호간병통합만' : '없음'} → 하루 ${S.care}만원(요양병원은 5만원)` });
   const np = nonpayVerdict().v;
   if (np === '없음' || np === '보완') items.push({ k: 'hctx', amt: S.hctx, why: `지금 ${np === '보완' ? '일부만' : '없음'} → 표준보장 ${fmt(S.hctx)}원` });
   if (by.실손.verdict !== '있음') notes.push('실손은 따로 가입하는 상품이라 보험료는 상담으로 안내해 드려요.');
@@ -1005,12 +1005,12 @@ function renderPlan() {
   const W = who(), bp = basePlan(), v = (n) => state.values[n] || 0;
   const ess = essentials(v), extra = ess.filter((r) => r.verdict !== '있음' && r.name === '실손');
   const items = bp.items, ready = true;
-  $('gapList').innerHTML = items.length || extra.length ? `<ul class="gl">${items.map((it) => `<li><b>${esc(PCAT[it.k].l)}</b>${tipFor(PCAT[it.k].l)} ${it.k === 'care' ? `하루 ${it.amt}만원` : `${fmt(it.amt)}원`} 더 <span class="std">${esc(it.why)}</span></li>`).join('')}${extra.map((r) => `<li><b>${r.name}</b> ${r.name === '실손' ? (r.verdict === '보완' ? '빠진 쪽(질병/상해) 실손 준비' : '가입 필요') : '간병인 일당 준비'} <span class="std">보험료는 상담 안내</span></li>`).join('')}</ul>` : '<p class="std">표준보장보다 모자란 보장이 없어요. 더 준비하고 싶은 보장은 아래에서 직접 설계해 볼 수 있어요.</p>';
+  $('gapList').innerHTML = items.length || extra.length ? `<ul class="gl">${items.map((it) => `<li><b>${esc(PCAT[it.k].l)}</b>${tipFor(PCAT[it.k].l)} ${it.k === 'care' ? `하루 ${it.amt}만원(요양병원은 5만원)` : `${fmt(it.amt)}원`} 더 <span class="std">${esc(it.why)}</span></li>`).join('')}${extra.map((r) => `<li><b>${r.name}</b> ${r.name === '실손' ? (r.verdict === '보완' ? '빠진 쪽(질병/상해) 실손 준비' : '가입 필요') : '간병인 일당 준비'} <span class="std">보험료는 상담 안내</span></li>`).join('')}</ul>` : '<p class="std">표준보장보다 모자란 보장이 없어요. 더 준비하고 싶은 보장은 아래에서 직접 설계해 볼 수 있어요.</p>';
   let gp = '';
   if (items.length && ready) {
     const rd = (x) => x < 10 ? Math.round(x * 10) / 10 : Math.round(x);
     gp = `<div class="tri">${TYPES.map(([t]) => { const r = rangeFor(t, W, items); return `<div><span>${t}</span>${r ? `<small>월 약</small><b>${rd((r.lo + r.hi) / 2)}만원</b><small>${r.lo}~${r.hi}만원</small>` : '<small>상담 안내</small>'}</div>`; }).join('')}</div>
-      <p class="std" style="margin:8px 0 0">건강 상태에 따라 셋 중 하나로 정해져요. ${basisTxt(W)} · 실제 보험료는 심사 후 확정${items.some((it) => it.k === 'care' || it.k === 'hctx') ? ` · ${items.filter((it) => it.k === 'care' || it.k === 'hctx').map((it) => it.k === 'care' ? `간병인 하루 ${it.amt}만원` : `비급여 암 주요치료비 ${fmt(it.amt)}원`).join('·')} 포함(간병인은 추정)` : ''}${nonpayVerdict().v === '확인' ? ' · 비급여 암치료비는 상담 안내' : ''}</p>`;
+      <p class="std" style="margin:8px 0 0">건강 상태에 따라 셋 중 하나로 정해져요. ${basisTxt(W)} · 실제 보험료는 심사 후 확정${items.some((it) => it.k === 'care' || it.k === 'hctx') ? ` · ${items.filter((it) => it.k === 'care' || it.k === 'hctx').map((it) => it.k === 'care' ? `간병인 하루 ${it.amt}만원(요양병원은 5만원)` : `비급여 암 주요치료비 ${fmt(it.amt)}원`).join('·')} 포함(간병인은 추정)` : ''}${nonpayVerdict().v === '확인' ? ' · 비급여 암치료비는 상담 안내' : ''}</p>`;
   } else gp = '<p class="std">표준보장보다 부족한 보장이 없어요.</p>';
   $('quickPrem').innerHTML = gp;
   const tp = items.length ? TYPES.map(([t]) => [t, rangeFor(t, W, items)]) : [];
@@ -1039,7 +1039,7 @@ function renderMsg(W, items, sel, sr) {
     '필수 보장', ...ess.map((r) => { const T = { 암: CONFIG.std.cancer, 뇌: CONFIG.std.cere, 심장: CONFIG.std.heart, 수술비: CONFIG.std.surg15 }[r.name], nar = r.verdict === '보완' ? { 뇌: '뇌졸중·뇌출혈 ', 심장: '급성심근경색 ', 수술비: '기본 수술비 ' }[r.name] || '' : ''; return `- ${r.name}: ${r.verdict}${r.amt ? ` (지금 ${nar}${fmt(r.amt)}원${T ? ` / 표준보장 ${{ 암: '일반암', 뇌: '뇌혈관', 심장: '허혈성', 수술비: '5종 수술비' }[r.name]} ${fmt(T)}원` : ''})` : ''}${r.tag ? ` · ${r.tag}` : ''}`; }), '',
     ...((pcs) => pcs.length ? ['보험료 점검 (건강보장 담보 기준)', ...pcs.map(({ i, p }) => `- 계약 ${i + 1} (가입 ${p.age}세 · ${p.term}년납): 월 ${p.prem.toLocaleString()}원 / 같은 보장 지금 약 ${p.lo}~${p.hi}만원${p.high ? ' → 비싼 편' : ''}`), ''] : [])((state.contracts || []).map((ct, i) => ({ i, p: premCheck(ct) })).filter((x) => x.p)),
     ...((rk) => rk.length ? ['갱신형 담보', ...rk.map((n) => `- ${n}${state.ra?.[n] > 0 ? ` ${fmt(state.ra[n])}원 (전체 ${fmt(state.values[n])}원 중)` : ''}`), ''] : [])(Object.keys(state.rn || {}).filter((n) => state.rn[n] && state.values[n] && !RN_ONLY.has(n))),
-    '표준보장까지 채우기', ...(items.length ? items.map((it) => `- ${PCAT[it.k].l} ${it.k === 'care' ? `하루 ${it.amt}만원` : `${fmt(it.amt)}원`} 추가`) : ['- 모자란 보장 없음']), ...(items.length ? ['예상 추가 월 보험료 (' + basisTxt(W) + ')', ...TYPES.map(([t]) => { const r = rangeFor(t, W, items); return r ? `- ${t}: 약 ${r.lo}~${r.hi}만원` : `- ${t}: 상담 안내`; })] : []), '',
+    '표준보장까지 채우기', ...(items.length ? items.map((it) => `- ${PCAT[it.k].l} ${it.k === 'care' ? `하루 ${it.amt}만원(요양병원은 5만원)` : `${fmt(it.amt)}원`} 추가`) : ['- 모자란 보장 없음']), ...(items.length ? ['예상 추가 월 보험료 (' + basisTxt(W) + ')', ...TYPES.map(([t]) => { const r = rangeFor(t, W, items); return r ? `- ${t}: 약 ${r.lo}~${r.hi}만원` : `- ${t}: 상담 안내`; })] : []), '',
     ((np) => `전액본인부담(비급여) 암치료비: ${np.v === '확인' ? '분석표에 없음 (상담 때 확인)' : np.v}`)(nonpayVerdict()), '',
     ...(sel.length ? ['더 넣고 싶은 보장', ...sel.map((it) => { const un = PCAT[it.k].unit || '만원', c = curOf(it.k); return `- ${PCAT[it.k].l} ${it.amt.toLocaleString()}${un} 추가${c != null ? ` (지금 ${c.toLocaleString()} → 합계 ${(c + it.amt).toLocaleString()}${un})` : ''}`; }), ...(sr ? [`추가 예상 월 보험료(건강할인): 약 ${sr.lo}~${sr.hi}만원`] : []), ''] : []),
     '내 건강조건에 맞게 비교설계 받아보고 싶어요.'].join('\n');
