@@ -106,7 +106,7 @@ footer{font-size:13px;color:var(--sub);margin-top:20px;text-align:center}
 .back:hover{border-color:var(--ink)}
 .back::before{content:'←';font-size:18px;line-height:1}
 .plan{border-top:1px solid var(--rule);margin-top:10px}
-.pi{display:grid;grid-template-columns:minmax(0,1fr) auto 36px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.pi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .x{width:36px;height:36px;border-radius:8px;border:1px solid var(--rule);background:transparent;color:var(--sub);font-size:18px;cursor:pointer}
 .add{margin-top:14px}
 .ck{display:flex;gap:10px;align-items:center;cursor:pointer}
@@ -174,6 +174,8 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 .tip{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:4px;border-radius:50%;border:1px solid var(--sub);background:none;color:var(--sub);font:700 12px/1 system-ui,sans-serif;cursor:pointer;vertical-align:middle;padding:0}
 .tip[aria-expanded=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tipx{display:block;font-size:13px;font-weight:400;color:var(--ink);background:var(--fixbg);border-radius:8px;padding:6px 10px;margin-top:6px;white-space:normal}
+.fixnum{margin-top:18px;font-size:14px}.fixnum>summary{color:var(--sub);font-weight:400;text-decoration:underline;cursor:pointer;min-height:36px}.fixnum #chkSum{color:var(--fix);font-weight:700}
+.pi>span:empty{display:none}#selfWrap{padding:4px 10px}
 .howSend{margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--okbg);font-size:16px}
 .howSend ol{margin:8px 0 0;padding-left:22px}.howSend li{margin:4px 0}
 .howSend.bad{background:var(--fixbg)}
@@ -217,27 +219,21 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
     <details class="etc ess" id="essWrap"><summary>보장별 자세히 보기</summary><div class="grp" id="essBody"></div></details>
     <div id="resBody"></div>
 
-    <p class="stepsH">아래 4단계만 따라오세요</p>
+    <p class="stepsH">아래 3단계만 따라오세요</p>
     <div class="stp" data-step="1">
-      <button type="button" class="stpH"><i>1</i><span>금액 확인</span><em id="chkSum"></em></button>
+      <button type="button" class="stpH"><i>1</i><span>부족한 보장 예상 보험료</span><em></em></button>
       <div class="stpB">
-        <p class="guide">원본 사진과 숫자가 같은지만 보세요. 예: 3천만원은 <b>3000</b></p>
-        <p class="std" id="checkMsg"></p><div id="checkBody"></div>
+        <p class="guide">성별과 나이를 넣어 주세요.</p>
+        <div class="who"><span class="yn"><label><input type="radio" name="sex" value="남"><span>남자</span></label><label><input type="radio" name="sex" value="여"><span>여자</span></label></span><span class="amt"><input id="hAge" inputmode="numeric" placeholder="만 나이" maxlength="3" aria-label="만 나이"><small>세</small></span></div>
+        <h3 class="subH">표준보장까지 부족한 보장<button type="button" class="tip" aria-label="표준보장 설명">?</button><span class="tipx" hidden>이 정도는 준비해 두길 권하는 기준 금액이에요. 암 5천만원, 뇌·심장 각 1천만원, 수술비(5종) 500만원.</span></h3>
+        <div id="gapList"></div>
+        <div id="quickPrem"></div>
+        <details class="etc" id="selfWrap"><summary>원하는 보장 추가하기 <span class="std">(선택)</span></summary><div id="selfBox"></div><div id="selfPrem"></div></details>
         <button type="button" class="btn next">다음</button>
       </div>
     </div>
     <div class="stp" data-step="2">
-      <button type="button" class="stpH"><i>2</i><span>성별·나이</span><em></em></button>
-      <div class="stpB">
-        <div class="who"><span class="yn"><label><input type="radio" name="sex" value="남"><span>남자</span></label><label><input type="radio" name="sex" value="여"><span>여자</span></label></span><span class="amt"><input id="hAge" inputmode="numeric" placeholder="만 나이" maxlength="3" aria-label="만 나이"><small>세</small></span></div>
-        <h3 class="subH">표준보장까지 채우려면<button type="button" class="tip" aria-label="표준보장 설명">?</button><span class="tipx" hidden>이 정도는 준비해 두길 권하는 기준 금액이에요. 암 5천만원, 뇌·심장 각 1천만원, 수술비(5종) 500만원.</span></h3>
-        <div id="quickPrem"></div>
-        <details class="etc" id="gapDet"><summary>부족한 보장 보기</summary><div id="gapList"></div></details>
-        <button type="button" class="btn next">다음</button>
-      </div>
-    </div>
-    <div class="stp" data-step="3">
-      <button type="button" class="stpH"><i>3</i><span>건강 체크</span><em></em></button>
+      <button type="button" class="stpH"><i>2</i><span>이대로 가입이 가능한지 체크</span><em></em></button>
       <div class="stpB">
         <p class="guide">예·아니오 5개만 골라 주세요. 답은 이 화면에만 있어요.</p>
         <div id="hQs"></div>
@@ -245,16 +241,19 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
         <button type="button" class="btn next">다음</button>
       </div>
     </div>
-    <div class="stp" data-step="4">
-      <button type="button" class="stpH"><i>4</i><span>심사 신청</span><em></em></button>
+    <div class="stp" data-step="3">
+      <button type="button" class="stpH"><i>3</i><span id="sendH">토스 담당 매니저에게 카톡 보내기</span><em></em></button>
       <div class="stpB">
         <p class="guide" id="sendP"></p>
-        <details class="etc" id="selfWrap"><summary>더 넣고 싶은 보장 고르기 <span class="std">(선택)</span></summary><div id="selfBox"></div><div id="selfPrem"></div></details>
         <details class="etc"><summary>보낼 내용 보기</summary><pre id="msg"></pre></details>
         <div class="row"><button class="btn" id="copyMsg" type="button">복사해서 카톡으로 보내기</button></div>
         <div class="howSend" id="copyState" aria-live="polite" hidden></div>
       </div>
     </div>
+
+    <details class="fixnum" id="chkWrap"><summary>보장분석표 숫자가 틀렸나요? <span id="chkSum"></span></summary>
+      <p class="std" id="checkMsg"></p><div id="checkBody"></div>
+    </details>
 
     <div class="disc">
       <p><b>실제 보험료·가입 여부는 심사 후 확정됩니다.</b></p>
@@ -267,7 +266,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 
 <script>
 // 카톡 등 인앱 브라우저가 옛 화면을 보여 주면, 최신 판을 확인해서 한 번만 다시 불러옵니다.
-window.BUILD = '2026-12-02-1';
+window.BUILD = '2026-12-02-2';
 (function () {
   if (!/^https?:/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -293,7 +292,7 @@ window.BUILD = '2026-12-02-1';
 const CONFIG = {
   std: { cancer: 5000, cere: 1000, heart: 1000, surg15: 500 },   // 만원 (surg15: 1~5종 수술비, 5종 기준)
   // 결과를 받는 설계사 이름. 팀원마다 링크 뒤에 ?n=이름 을 붙여 보내면 그 이름이 나와요 (예: .../?n=홍길동)
-  agent: (() => { try { const n = (new URLSearchParams(location.search).get('n') || '').replace(/[^가-힣a-zA-Z ]/g, '').trim().slice(0, 12); return n ? `${n} 설계사` : '담당 설계사'; } catch (_) { return '담당 설계사'; } })(),
+  agent: (() => { try { const n = (new URLSearchParams(location.search).get('n') || '').replace(/[^가-힣a-zA-Z ]/g, '').trim().slice(0, 12); return n ? `토스 ${n} 매니저` : '토스 담당 매니저'; } catch (_) { return '토스 담당 매니저'; } })(),
 };
 const GROUPS = [
   ['실비', ['질병입원의료비','질병외래의료비','질병처방조제료','상해입원의료비','상해외래의료비','상해처방조제료']],
@@ -548,7 +547,7 @@ async function extract(file) {
   const cells = [];
   const found = [];
   for (const p of pages) { const r = findRows(p); if (r) { found.push({ r, page: p }); for (const row of r.rows) cells.push({ ...row, r, page: p }); } }
-  if (cells.length < 10) throw new Error('보장 표를 찾지 못했어요. 설계사에게 받은 보장분석표 PDF가 맞는지 확인해 주세요.');
+  if (cells.length < 10) throw new Error('보장 표를 찾지 못했어요. 매니저에게 받은 보장분석표 PDF가 맞는지 확인해 주세요.');
   progress('글자 인식 도구를 불러오는 중', 0.2);
   const w = await getOcr();
   const byOrder = cells.length === ITEMS.length && !window.__forceNames;
@@ -709,7 +708,7 @@ function renderResult() {
   const anyHigh = pcs.some((x) => x.p.high);
   const premCard = pcs.length ? `<div class="ec premcard"><div class="eh"><div><b>지금 내는 보험료</b><span class="why">${anyHigh ? '같은 건강보장을 지금 준비할 때보다 보험료가 비싼 계약이 있어요. 한 번 점검받아 보세요.' : '건강보장 담보 기준으로 보면 보험료가 크게 비싸지 않아요.'}</span></div><span></span><span class="v ${anyHigh ? 'v-부족' : 'v-있음'}">${anyHigh ? '비싼 편' : '보통'}</span></div>
     <div class="scroll"><table><tbody>${pcs.map(({ i, p }) => `<tr><td>계약 ${i + 1} <span class="std">(가입 ${p.age}세 · ${p.term}년납)</span></td><td class="num">월 ${p.prem.toLocaleString()}원<br><span class="std">같은 보장 지금 예상 ${p.lo}~${p.hi}만원</span>${p.high ? '<br><b style="color:var(--low)">비싼 편</b>' : ''}</td></tr>`).join('')}</tbody></table></div>
-    <details class="need"><summary>어떻게 비교했나요?</summary><p>계약마다 들어 있는 암·뇌·심장 진단비, 수술비, 입원일당 같은 건강보장 담보만 골라서, 가입하셨던 나이에 지금 판매되는 상품으로 준비하면 보험료가 얼마인지 여러 보험사 자료로 다시 계산했어요. 사망 보장, 실손, 운전자처럼 건강보장이 아닌 담보는 비교에서 뺐어요.</p><p>지금 내는 보험료가 그 범위보다 20% 넘게 높으면 '비싼 편'으로 표시해요. 납입기간이 20년이 아니면 그만큼 보정한 참고 값이에요. 정확한 비교는 설계사와 점검하면서 확인해요.</p></details></div>` : '';
+    <details class="need"><summary>어떻게 비교했나요?</summary><p>계약마다 들어 있는 암·뇌·심장 진단비, 수술비, 입원일당 같은 건강보장 담보만 골라서, 가입하셨던 나이에 지금 판매되는 상품으로 준비하면 보험료가 얼마인지 여러 보험사 자료로 다시 계산했어요. 사망 보장, 실손, 운전자처럼 건강보장이 아닌 담보는 비교에서 뺐어요.</p><p>지금 내는 보험료가 그 범위보다 20% 넘게 높으면 '비싼 편'으로 표시해요. 납입기간이 20년이 아니면 그만큼 보정한 참고 값이에요. 정확한 비교는 매니저와 점검하면서 확인해요.</p></details></div>` : '';
   $('resBody').innerHTML = premCard + rnCard;
 }
 
@@ -832,7 +831,7 @@ function basePlan() {
   const s15 = surg5(v);
   if (s15 < S.surg15) items.push({ k: 's15', amt: S.surg15 - s15, why: `지금 ${s15 ? fmt(s15) + '원' : '0원'} → 표준보장 5종 기준 ${fmt(S.surg15)}원` });
   if (by.실손.verdict !== '있음') notes.push('실손은 따로 가입하는 상품이라 보험료는 상담으로 안내해 드려요.');
-  if (by.간병인.verdict !== '있음') notes.push('간병인 보장이 없으면 "준비하고 싶은 보장 체크"에서 넣어 볼 수 있어요(보험료는 상담 안내).');
+  if (by.간병인.verdict !== '있음') notes.push('간병인 보장이 없으면 "원하는 보장 추가하기"에서 넣어 볼 수 있어요(보험료는 상담 안내).');
   return { items: items.filter((x) => x.amt > 0), notes };
 }
 const fmtMan = (x) => `${x}만원`;
@@ -868,9 +867,10 @@ const prLine = (r) => r ? `예상 월 <b>${fmtMan(r.lo)}~${fmtMan(r.hi)}</b>` : 
 function initPlan() {
   state.self = Object.fromEntries(CORE.flatMap(([, ks]) => ks).map((k) => [k, { on: false, amt: PCAT[k].d }]));
   $('selfWrap').open = false;
-  $('selfBox').innerHTML = `<p class="std" style="margin:10px 0 0">준비하고 싶은 보장을 체크하고 금액을 정해 보세요. 보험료는 위에서 확인한 심사 유형 기준이에요.</p>${CORE.map(([g, ks]) => `<p class="qh">${g}</p><div class="plan">${ks.map((k) => `<div class="pi"><label class="pl ck"><input type="checkbox" data-sk="${k}"><b>${esc(PCAT[k].l)}</b></label>
+  $('selfBox').innerHTML = `<p class="std" style="margin:10px 0 0">넣고 싶은 보장을 체크하고 금액을 정해 보세요.</p>${CORE.map(([g, ks]) => `<p class="qh">${g}</p><div class="plan">${ks.map((k) => `<div class="pi"><label class="pl ck"><input type="checkbox" data-sk="${k}"><b>${esc(PCAT[k].l)}</b></label>
       <span class="amt"><input inputmode="numeric" data-sa="${k}" value="${PCAT[k].d.toLocaleString()}" disabled aria-label="${esc(PCAT[k].l)} 가입금액"><small>${PCAT[k].unit || '만원'}</small></span><span></span></div>`).join('')}</div>`).join('')}`;
-  $('sendP').textContent = `결과를 복사해서 ${CONFIG.agent}님 카톡에 보내면 심사를 도와드려요. 이름·보험사·증권번호는 들어가지 않아요.`;
+  $('sendH').textContent = `${CONFIG.agent}에게 카톡 보내기`;
+  $('sendP').textContent = `결과를 복사해서 ${CONFIG.agent}에게 카톡으로 보내면 심사를 도와드려요. 이름·보험사·증권번호는 들어가지 않아요.`;
   $('copyState').hidden = true;
   renderPlan();
 }
@@ -886,7 +886,7 @@ function renderPlan() {
   } else if (items.length) gp = '';
   $('quickPrem').innerHTML = gp;
   const tp = items.length ? TYPES.map(([t]) => [t, rangeFor(t, W, items)]) : [];
-  $('typeOut').innerHTML = W.done ? `<div class="rec"><h3 style="margin-top:0">예상 심사 유형: ${W.type}</h3><p style="margin:0">${W.h.hard ? '최근 진료 내용에 따라 심사에서 더 확인할 게 있을 수 있어요. 설계사가 병력을 같이 확인해 드려요.' : TYPE_TXT[W.type]}</p>${tp.length ? `<div class="scroll"><table><tbody>${tp.map(([t, rr]) => `<tr${t === W.type ? ' style="font-weight:700"' : ''}><td>${t}${t === W.type ? ' (내 유형)' : ''}</td><td class="num">${rr ? `예상 월 ${fmtMan(rr.lo)}~${fmtMan(rr.hi)}` : '-'}</td></tr>`).join('')}</tbody></table></div><p class="std" style="margin:6px 0 0">부족분을 채울 때 유형별 예상 보험료 (20년납·100세 만기)</p>` : !ready ? '<p class="std">위에서 성별과 나이를 넣으면 유형별 보험료도 보여 드려요.</p>' : ''}</div>` : '';
+  $('typeOut').innerHTML = W.done ? `<div class="rec"><h3 style="margin-top:0">예상 심사 유형: ${W.type}</h3><p style="margin:0">${W.h.hard ? '최근 진료 내용에 따라 심사에서 더 확인할 게 있을 수 있어요. 매니저가 병력을 같이 확인해 드려요.' : TYPE_TXT[W.type]}</p>${tp.length ? `<div class="scroll"><table><tbody>${tp.map(([t, rr]) => `<tr${t === W.type ? ' style="font-weight:700"' : ''}><td>${t}${t === W.type ? ' (내 유형)' : ''}</td><td class="num">${rr ? `예상 월 ${fmtMan(rr.lo)}~${fmtMan(rr.hi)}` : '-'}</td></tr>`).join('')}</tbody></table></div><p class="std" style="margin:6px 0 0">부족분을 채울 때 유형별 예상 보험료 (20년납·100세 만기)</p>` : !ready ? '<p class="std">위에서 성별과 나이를 넣으면 유형별 보험료도 보여 드려요.</p>' : ''}</div>` : '';
   // 직접 설계
   const sel = Object.entries(state.self || {}).filter(([, x]) => x.on && x.amt > 0).map(([k, x]) => ({ k, amt: x.amt })), selP = sel.filter((x) => !PCAT[x.k].noPrem);
   const sr = selP.length ? rangeFor(W.type, W, selP) : null;
@@ -927,7 +927,7 @@ function bindPlan() {
     }
     const cs = $('copyState'); cs.hidden = false; cs.classList.toggle('bad', !ok);
     if (!ok) { $('msg').closest('details').open = true; cs.innerHTML = '<b>자동 복사가 안 돼요.</b> 위 내용을 길게 눌러 복사한 뒤 카톡에 붙여 넣어 주세요.'; return; }
-    cs.innerHTML = `<b>복사됐어요. 아직 보낸 건 아니에요.</b><ol><li>카카오톡에서 ${esc(CONFIG.agent)}님 대화방 열기</li><li>입력창을 길게 눌러 <b>붙여넣기</b></li><li><b>전송</b> 누르기</li></ol>`;
+    cs.innerHTML = `<b>복사됐어요. 아직 보낸 건 아니에요.</b><ol><li>카카오톡에서 ${esc(CONFIG.agent)} 대화방 열기</li><li>입력창을 길게 눌러 <b>붙여넣기</b></li><li><b>전송</b> 누르기</li></ol>`;
   });
 }
 // 새 결과를 열 때: 금액 확인 칸 → 결과 → 아래쪽 계산
@@ -1016,7 +1016,7 @@ try { history.replaceState({ view: 'upload' }, ''); } catch (_) {}
 window.addEventListener('popstate', (e) => { const v = e.state?.view; if (v && (v === 'upload' || Object.keys(state.values).length)) show(v, false); });
 document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => { if (!b.disabled) show(VIEW[b.dataset.s]); }));
 document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { if (history.state?.view === curView && history.length > 1) history.back(); else show(b.dataset.back); }));
-if (CONFIG.agent !== '담당 설계사') $('foot').textContent = `${CONFIG.agent} · 보장 점검 도우미`;
+if (CONFIG.agent !== '토스 담당 매니저') $('foot').textContent = `${CONFIG.agent} · 보장 점검 도우미`;
 const sharedHash = (location.hash.match(/[#&]s=([A-Za-z0-9_-]+)/) || [])[1];
 let loaded = false;
 if (sharedHash) { try { state = unpackState(sharedHash); renderCheck(''); show('result', false); initPlan(); openStep(1, false); loaded = true; } catch (_) {} }
