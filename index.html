@@ -185,6 +185,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 .bnow{background:var(--ok)}.badd{background:repeating-linear-gradient(135deg,var(--fix) 0 4px,var(--fixbg) 4px 8px)}
 .lg{display:inline-flex;align-items:center;gap:6px;margin-right:14px;white-space:nowrap}.lg i{display:inline-block;width:22px;height:12px;border-radius:3px}
 .sec2{margin-top:18px;border:2px solid var(--fix);border-radius:14px;padding:16px;background:var(--fixbg)}.sec2 .tri div{background:var(--panel)}.fillH{display:flex;align-items:center;gap:10px;margin:0 0 4px}.fillH i{display:inline-block;width:34px;height:18px;border-radius:4px;flex:none}
+.per{display:grid;gap:6px}.per label{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;background:var(--panel);border-radius:10px;padding:10px 12px;cursor:pointer}.per input{width:20px;height:20px;margin:0}.per small{display:block;color:var(--sub);font-size:12px}.per span{font-size:15px;line-height:1.3}.per b{font-size:14px;white-space:nowrap}.per label:has(input:not(:checked)){opacity:.5}
 .tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
 .tri div{background:var(--bg);border-radius:12px;padding:12px 8px;text-align:center}
 .tri span{display:block;font-size:14px;color:var(--sub);font-weight:700}.tri b{display:block;font-size:clamp(16px,5vw,20px);margin:4px 0 2px;white-space:nowrap}.tri small{display:block;font-size:12px;color:var(--sub)}
@@ -266,7 +267,7 @@ details.etc>summary{min-height:48px;font-weight:700;color:var(--ink)}
 
 <script>
 // 카톡 등 인앱 브라우저가 옛 화면을 보여 주면, 최신 판을 확인해서 한 번만 다시 불러옵니다.
-window.BUILD = '2026-12-02-14';
+window.BUILD = '2026-12-03-1';
 (function () {
   if (!/^https?:/.test(location.protocol) || /claude\.ai|claudeusercontent/.test(location.host)) return;
   fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
@@ -1044,6 +1045,7 @@ function curOf(k) {
   return { cancer: v('일반암진단'), cere: v('뇌혈관질환진단'), isch: v('허혈성심장질환진단'), csurg: v('암수술'), bhsurg: Math.max(v('뇌혈관질환수술'), v('허혈성심장질환수술')), s15: surg5(v), care: v('간병인사용일당') }[k] ?? null;
 }
 function initPlan() {
+  state.skip = {};
   state.self = Object.fromEntries(CORE.flatMap(([, ks]) => ks).map((k) => [k, { on: false, amt: 0 }]));
   $('selfWrap').open = false;
   const u = (k) => PCAT[k].unit || '만원', cs = (k) => { const c = curOf(k); return c == null ? '분석표에 없음' : c === 0 ? '없음' : `${c.toLocaleString()}${u(k)}`; };
@@ -1059,14 +1061,20 @@ function renderPlan() {
   $('expiry').textContent = ex ? ex.t : ''; $('expiry').hidden = !ex;
   const bp = basePlan(), v = (n) => state.values[n] || 0;
   const ess = essentials(v), extra = ess.filter((r) => r.verdict !== '있음' && r.name === '실손');
-  const items = bp.items, ready = true;
-  $('gapList').innerHTML = items.length || extra.length ? `<ul class="gl">${items.map((it) => `<li><b>${esc(PCAT[it.k].l)}</b>${tipFor(PCAT[it.k].l)} ${it.k === 'care' ? `(사용일당 ${it.amt}만·간호간병통합 7만·요양병원 5만)` : `${fmt(it.amt)}원`} 더 <span class="std">${esc(it.why)}</span></li>`).join('')}${extra.map((r) => `<li><b>${r.name}</b> ${r.name === '실손' ? (r.verdict === '보완' ? '빠진 쪽(질병/상해) 실손 준비' : '가입 필요') : '간병인 일당 준비'} <span class="std">보험료는 상담 안내</span></li>`).join('')}</ul>` : '<p class="std">표준보장보다 모자란 보장이 없어요. 더 준비하고 싶은 보장은 아래에서 직접 설계해 볼 수 있어요.</p>';
+  const allItems = bp.items, skip = state.skip || (state.skip = {}), items = allItems.filter((it) => !skip[it.k]), ready = true;
+  $('gapList').innerHTML = allItems.length || extra.length ? `<ul class="gl">${allItems.map((it) => `<li><b>${esc(PCAT[it.k].l)}</b>${tipFor(PCAT[it.k].l)} ${it.k === 'care' ? `(사용일당 ${it.amt}만·간호간병통합 7만·요양병원 5만)` : `${fmt(it.amt)}원`} 더 <span class="std">${esc(it.why)}</span></li>`).join('')}${extra.map((r) => `<li><b>${r.name}</b> ${r.name === '실손' ? (r.verdict === '보완' ? '빠진 쪽(질병/상해) 실손 준비' : '가입 필요') : '간병인 일당 준비'} <span class="std">보험료는 상담 안내</span></li>`).join('')}</ul>` : '<p class="std">표준보장보다 모자란 보장이 없어요. 더 준비하고 싶은 보장은 아래에서 직접 설계해 볼 수 있어요.</p>';
   let gp = '';
-  if (items.length && ready) {
+  // 보장별 보험료: 하나씩 빼 보면 합계가 다시 계산돼요 (건강할인~간편 중간값 범위)
+  const midOf = (t, its) => { const r = rangeFor(t, W, its); return r ? (r.lo + r.hi) / 2 : null; }, rd1 = (x) => x < 10 ? Math.round(x * 10) / 10 : Math.round(x);
+  const per = allItems.length > 1 || (allItems.length && skip[allItems[0].k]) ? `<p class="subH" style="margin:16px 0 4px">보장별 보험료 </p><p class="std" style="margin:0 0 6px">필요 없는 건 체크를 빼면 위 합계가 다시 계산돼요. 금액은 건강할인~간편 기준이에요.</p><div class="per">${allItems.map((it) => {
+    const a = midOf('건강할인', [it]), b = midOf('간편', [it]);
+    return `<label><input type="checkbox" data-skip="${it.k}"${skip[it.k] ? '' : ' checked'}><span>${esc({ cancer: '암 진단비', cere: '뇌혈관 진단비', isch: '허혈성심장 진단비', s15: '수술비 (1~5종)', care: '간병인 세트', hctx: '비급여 암치료비' }[it.k] || PCAT[it.k].l)} <small>${it.k === 'care' ? '사용일당 하루 ' + it.amt + '만원' : '+' + fmt(it.amt) + '원'}</small></span><b>${a != null ? `${rd1(a)}${b != null && rd1(b) !== rd1(a) ? '~' + rd1(b) : ''}만원` : '상담 안내'}</b></label>`; }).join('')}</div>` : '';
+  if (allItems.length && !items.length) gp = `<p class="std">모든 보장을 뺐어요. 아래에서 다시 체크하면 보험료가 나와요.</p>${per}`;
+  else if (items.length && ready) {
     const rd = (x) => x < 10 ? Math.round(x * 10) / 10 : Math.round(x), P = nowPrem();
     const ms = TYPES.map(([t]) => rangeFor(t, W, items)).filter(Boolean).map((r) => rd((r.lo + r.hi) / 2));
     gp = `${P && ms.length ? `<p class="nowp">지금 월 ${man1(P)} + 채우면 월 약 ${Math.min(...ms)}~${Math.max(...ms)}만원</p>` : ''}<div class="tri">${TYPES.map(([t]) => { const r = rangeFor(t, W, items); return `<div><span>${t}</span>${r ? `<small>월 약</small><b>${rd((r.lo + r.hi) / 2)}만원</b><small>${r.lo}~${r.hi}만원</small>` : '<small>상담 안내</small>'}</div>`; }).join('')}</div>
-      <p class="std" style="margin:8px 0 0">건강 상태에 따라 셋 중 하나로 정해져요. ${basisTxt(W)} · 실제 보험료는 심사 후 확정${items.some((it) => it.k === 'care' || it.k === 'hctx') ? ` · ${items.filter((it) => it.k === 'care' || it.k === 'hctx').map((it) => it.k === 'care' ? `간병인 세트(사용일당 ${it.amt}만·간호간병통합 7만·요양병원 5만)` : `비급여 암 주요치료비 ${fmt(it.amt)}원`).join('·')} 포함(간병인은 추정)` : ''}${nonpayVerdict().v === '확인' ? ' · 비급여 암치료비는 상담 안내' : ''}</p>`;
+      <p class="std" style="margin:8px 0 0">건강 상태에 따라 셋 중 하나로 정해져요. ${basisTxt(W)} · 실제 보험료는 심사 후 확정${items.some((it) => it.k === 'care' || it.k === 'hctx') ? ` · ${items.filter((it) => it.k === 'care' || it.k === 'hctx').map((it) => it.k === 'care' ? `간병인 세트(사용일당 ${it.amt}만·간호간병통합 7만·요양병원 5만)` : `비급여 암 주요치료비 ${fmt(it.amt)}원`).join('·')} 포함${items.some((it) => it.k === 'care') ? '(간병인은 추정)' : ''}` : ''}${nonpayVerdict().v === '확인' ? ' · 비급여 암치료비는 상담 안내' : ''}</p>${per}`;
   } else gp = '<p class="std">표준보장보다 부족한 보장이 없어요.</p>';
   $('quickPrem').innerHTML = gp;
   const tp = items.length ? TYPES.map(([t]) => [t, rangeFor(t, W, items)]) : [];
@@ -1084,9 +1092,9 @@ function renderPlan() {
     row.querySelector('[data-pp]').textContent = PCAT[k].noPrem ? '보험료는 상담 안내' : r ? `보험료 월 약 +${rd(r.mid)}만원` : '';
   });
   $('selfPrem').innerHTML = !selP.length ? (sel.length ? '' : '') : `<p class="subH" style="margin-top:16px">추가한 보장 예상 보험료 <span class="std">(위 보험료에 더해져요)</span></p><div class="tri">${TYPES.map(([t]) => { const r = rangeFor(t, W, selP); return `<div><span>${t}</span>${r ? `<small>월 약</small><b>+${rd(r.mid)}만원</b><small>${r.lo}~${r.hi}만원</small>` : '<small>상담 안내</small>'}</div>`; }).join('')}</div>`;
-  renderMsg(W, items, sel, sr);
+  renderMsg(W, items, sel, sr, allItems.filter((it) => skip[it.k]));
 }
-function renderMsg(W, items, sel, sr) {
+function renderMsg(W, items, sel, sr, skipped = []) {
   const ess = essentials((n) => state.values[n] || 0);
   const LAB = { med: '꾸준히 먹는 약', visit: '병원 다니는 중', op: '5년 내 입원·수술', ten: '5년 내 10대 질병', soon: '3개월 내 입원·수술·추가검사 소견' };
   const prem = nowPrem(), cm = commentInfo(), un = state.head?.unread || 0;
@@ -1095,7 +1103,7 @@ function renderMsg(W, items, sel, sr) {
     '필수 보장', ...ess.map((r) => { const T = { 암: CONFIG.std.cancer, 뇌: CONFIG.std.cere, 심장: CONFIG.std.heart, 수술비: CONFIG.std.surg15 }[r.name], nar = r.verdict === '보완' ? { 뇌: '뇌졸중·뇌출혈 ', 심장: '급성심근경색 ', 수술비: '기본 질병 수술비 ' }[r.name] || '' : ''; return `- ${r.name}: ${r.verdict}${r.amt ? ` (지금 ${nar}${fmt(r.amt)}원${T ? ` / 표준보장 ${{ 암: '일반암', 뇌: '뇌혈관', 심장: '허혈성', 수술비: '5종 수술비' }[r.name]} ${fmt(T)}원` : ''})` : ''}${r.tag ? ` · ${r.tag}` : ''}`; }), '',
     ...((pcs) => pcs.length ? ['보험료 점검 (건강보장 담보 기준)', ...pcs.map(({ i, p }) => `- 계약 ${i + 1} (가입 ${p.age}세 · ${p.term}년납): 월 ${p.prem.toLocaleString()}원 / ${p.ci ? 'CI·종신 보장 포함 (단순 비교 어려움)' : `같은 보장 지금 약 ${p.lo}~${p.hi}만원`}${p.high ? ' → 보장에 비해 보험료 점검이 필요해 보여요' : ''}`), ''] : [])((state.contracts || []).map((ct, i) => ({ i, p: premCheck(ct) })).filter((x) => x.p)),
     ...((rk) => rk.length ? ['갱신형 담보', ...rk.map((n) => `- ${n}${state.ra?.[n] > 0 ? ` ${fmt(state.ra[n])}원 (전체 ${fmt(state.values[n])}원 중)` : ''}`), ''] : [])(Object.keys(state.rn || {}).filter((n) => state.rn[n] && state.values[n] && !RN_ONLY.has(n))),
-    '표준보장까지 채우기', ...(items.length ? items.map((it) => `- ${PCAT[it.k].l} ${it.k === 'care' ? `(사용일당 ${it.amt}만·간호간병통합 7만·요양병원 5만)` : `${fmt(it.amt)}원`} 추가`) : ['- 모자란 보장 없음']), ...(items.length ? ['예상 추가 월 보험료 (' + basisTxt(W) + ')', ...TYPES.map(([t]) => { const r = rangeFor(t, W, items); return r ? `- ${t}: 약 ${r.lo === r.hi ? r.lo : `${r.lo}~${r.hi}`}만원` : `- ${t}: 상담 안내`; })] : []), '',
+    '표준보장까지 채우기', ...(items.length ? items.map((it) => `- ${PCAT[it.k].l} ${it.k === 'care' ? `(사용일당 ${it.amt}만·간호간병통합 7만·요양병원 5만)` : `${fmt(it.amt)}원`} 추가`) : [skipped.length ? '- (모두 뺌)' : '- 모자란 보장 없음']), ...skipped.map((it) => `- ${PCAT[it.k].l}: 이번엔 빼고 볼게요`), ...(items.length ? ['예상 추가 월 보험료 (' + basisTxt(W) + ')', ...TYPES.map(([t]) => { const r = rangeFor(t, W, items); return r ? `- ${t}: 약 ${r.lo === r.hi ? r.lo : `${r.lo}~${r.hi}`}만원` : `- ${t}: 상담 안내`; })] : []), '',
     ((np) => `전액본인부담(비급여) 암치료비: ${np.v === '확인' ? '분석표에 없음 (상담 때 확인)' : np.v}`)(nonpayVerdict()), ...(un ? [`금액이 안 나온 계약 ${un}건 (상담 때 확인)`] : []), ...((ex) => ex ? [ex.msg] : [])(expiryInfo(W)), '',
     ...(sel.length ? ['더 넣고 싶은 보장', ...sel.map((it) => { const un = PCAT[it.k].unit || '만원', c = curOf(it.k); return `- ${PCAT[it.k].l} ${it.amt.toLocaleString()}${un} 추가${c != null ? ` (지금 ${c.toLocaleString()} → 합계 ${(c + it.amt).toLocaleString()}${un})` : ''}`; }), ...(sr ? [`추가 예상 월 보험료(건강할인): 약 ${sr.lo}~${sr.hi}만원`] : []), ''] : []),
     cm.m, '내 건강조건에 맞게 비교설계 받아보고 싶어요.'].join('\n');
@@ -1107,6 +1115,7 @@ function bindPlan() {
   $('hAge').addEventListener('input', renderPlan);
   $('hQs').addEventListener('change', renderPlan);
   const num = (el) => parseInt(el.value.replace(/[^0-9]/g, ''), 10) || 0;
+  $('quickPrem').addEventListener('change', (e) => { const k = e.target.dataset.skip; if (!k) return; state.skip = state.skip || {}; state.skip[k] = !e.target.checked; renderPlan(); });
   $('selfBox').addEventListener('input', (e) => {
     const t = e.target; if (!t.dataset.sa) return;
     const n = num(t); state.self[t.dataset.sa] = { on: n > 0, amt: n };
