@@ -1218,6 +1218,18 @@ function unpackState(t) {
     contracts: c.map(([prem, term, endAge, sil, pay, a]) => ({ prem, term, endAge, sil: !!sil, paying: !!pay, amts: obj(a) })) };
 }
 
+// 짧은 공유 링크 (#t=): 계약을 '_'로, 칸을 '.'로 나눔. 계약 = 월보험료.납입년.납입종료나이.표시(실손*2+납입중).담보번호-금액(×10)… (모두 36진수)
+// 담보 합계는 계약 금액을 더해서 다시 만들어요. 이름 · 보험사 · 증권번호는 담지 않아요.
+function unpackShort(t) {
+  const n36 = (x) => parseInt(x || '0', 36) || 0, nm = (i) => ITEMS[i]?.name, values = {};
+  const contracts = t.split('_').filter(Boolean).map((seg) => {
+    const [p, term, end, fl, ...pairs] = seg.split('.'), amts = {};
+    pairs.forEach((x) => { const [i, a] = x.split('-'); const k = nm(n36(i)); if (k) { const v = n36(a) / 10; amts[k] = (amts[k] || 0) + v; values[k] = (values[k] || 0) + v; } });
+    const f = n36(fl); return { prem: n36(p), term: n36(term), endAge: n36(end), sil: !!(f & 2), paying: !!(f & 1), amts };
+  });
+  if (!contracts.length) throw new Error('empty');
+  return { values, flags: {}, crops: {}, renew: {}, rn: {}, ra: {}, shared: true, contracts };
+}
 $('restart2').addEventListener('click', restart);
 window.__extract = extract; // 테스트용
 try { history.replaceState({ view: 'upload' }, ''); } catch (_) {}
@@ -1225,9 +1237,9 @@ window.addEventListener('popstate', (e) => { const v = e.state?.view; if (v && (
 document.querySelectorAll('#steps button').forEach((b) => b.addEventListener('click', () => { if (!b.disabled) show(VIEW[b.dataset.s]); }));
 document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => { if (history.state?.view === curView && history.length > 1) history.back(); else show(b.dataset.back); }));
 if (CONFIG.agent !== '토스 담당 매니저') $('foot').textContent = `${CONFIG.agent} · 1분 보장 셀프체크`;
-const sharedHash = (location.hash.match(/[#&]s=([A-Za-z0-9_-]+)/) || [])[1];
+const sharedHash = (location.hash.match(/[#&]s=([A-Za-z0-9_-]+)/) || [])[1], shortHash = (location.hash.match(/[#&]t=([0-9a-z._-]+)/) || [])[1];
 let loaded = false;
-if (sharedHash) { try { state = unpackState(sharedHash);
+if (sharedHash || shortHash) { try { state = shortHash ? unpackShort(shortHash) : unpackState(sharedHash);
   // 매니저가 보낸 링크: &a=만나이 &g=m|f 가 있으면 나이 · 성별을 미리 채워 바로 정확한 예상 보험료를 보여 줘요
   const ha = (location.hash.match(/[#&]a=(\d{1,3})/) || [])[1], hg = (location.hash.match(/[#&]g=([mf])/) || [])[1];
   if (ha && +ha <= 110) $('hAge').value = ha;
